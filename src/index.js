@@ -5,7 +5,10 @@ const path = require("path");
 const { handleButton, handleSelectMenu, handleModalSubmit } = require("./handlers/buttonHandler");
 const { t } = require("./i18n");
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const client = new Client({
+  // GuildVoiceStates lets /party create voice see who is in a voice channel.
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
+});
 client.commands = new Collection();
 
 const commandsPath = path.join(__dirname, "commands");

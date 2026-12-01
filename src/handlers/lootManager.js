@@ -110,4 +110,81 @@ function setLootHolder(messageId, userId) {
   return record;
 }
 
-module.exports = { createLoot, getLoot, deleteLoot, markSold, markPaid, markStamp, setLootHolder };
+// Gold value of one STAMP. Records created before this existed (or ones
+// where nobody changed it) simply fall back to the default.
+const DEFAULT_STAMP_PRICE = 3;
+
+function getStampPrice(record) {
+  return record?.stampPrice ?? DEFAULT_STAMP_PRICE;
+}
+
+// Changes the gold value of one STAMP for this recap (used for Total Gold
+// Stamp and Payout). Returns the updated record, or false if not tracked.
+function setStampPrice(messageId, price) {
+  const record = lootRecords.get(messageId);
+  if (!record) return false;
+  record.stampPrice = price;
+  saveToDisk();
+  return record;
+}
+
+// Trade tax, in percent, taken off (total sold gold − total gold stamp) —
+// covers the fee lost on every trade. 0.3 means 0.3%.
+const DEFAULT_TAX_RATE = 0.3;
+
+function getTaxRate(record) {
+  return record?.taxRate ?? DEFAULT_TAX_RATE;
+}
+
+// Sets the tax rate (percent) for this recap. Returns the updated record,
+// or false if not tracked.
+function setTaxRate(messageId, rate) {
+  const record = lootRecords.get(messageId);
+  if (!record) return false;
+  record.taxRate = rate;
+  saveToDisk();
+  return record;
+}
+
+// Appends new loot items (array of names) to the end of the list. Returns
+// the updated record, or false if not tracked.
+function addItems(messageId, names) {
+  const record = lootRecords.get(messageId);
+  if (!record) return false;
+  for (const name of names) {
+    record.items.push({ name, sold: false, soldTo: null });
+  }
+  saveToDisk();
+  return record;
+}
+
+// Removes loot items by index into record.items (any order, duplicates
+// ignored). Returns the updated record, or false if not tracked.
+function removeItems(messageId, indices) {
+  const record = lootRecords.get(messageId);
+  if (!record) return false;
+  const unique = Array.from(new Set(indices)).sort((a, b) => b - a);
+  for (const i of unique) {
+    if (record.items[i]) record.items.splice(i, 1);
+  }
+  saveToDisk();
+  return record;
+}
+
+module.exports = {
+  DEFAULT_STAMP_PRICE,
+  DEFAULT_TAX_RATE,
+  createLoot,
+  getLoot,
+  deleteLoot,
+  markSold,
+  markPaid,
+  markStamp,
+  setLootHolder,
+  getStampPrice,
+  setStampPrice,
+  getTaxRate,
+  setTaxRate,
+  addItems,
+  removeItems,
+};

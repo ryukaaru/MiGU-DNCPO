@@ -10,6 +10,7 @@ const ROLE_BUTTON_CODES = {
   sorceress: "SC",
   acrobat: "SB",
   flexible: "FLX",
+  member: "Join",
 };
 
 const ROLE_EMOJIS = {
@@ -20,6 +21,7 @@ const ROLE_EMOJIS = {
   sorceress: "🔥",
   acrobat: "🏹",
   flexible: "🎯",
+  member: "🙋",
 };
 
 function getRoleButtonCode(roleKey) {
@@ -34,6 +36,8 @@ function roleEmoji(roleKey) {
 // role, with a number suffix only when that role has more than one slot
 // (a single-slot role like Healer just shows "HL", not "HL1").
 function getSlotCode(roleKey, index, cap) {
+  // Public/voice parties have no roles — slots are just numbered 1..N.
+  if (roleKey === "member") return String(index + 1);
   const prefix = getRoleButtonCode(roleKey);
   return cap > 1 ? `${prefix}${index + 1}` : prefix;
 }
@@ -43,7 +47,14 @@ function buildPartyEmbed(party, guildId) {
     .setTitle(`🗡️ ${party.activity}`)
     .setColor(isFull(party) ? 0x2ecc71 : 0x5865f2)
     .setFooter({
-      text: t(guildId, isFull(party) ? "party.embed.full" : "party.embed.tapToJoin"),
+      text: t(
+        guildId,
+        isFull(party)
+          ? "party.embed.full"
+          : party.type === "standard" || !party.type
+            ? "party.embed.tapToJoin"
+            : "party.embed.tapToJoinPublic"
+      ),
     })
     .setTimestamp(party.createdAt);
 

@@ -37,6 +37,19 @@ const {
   handleChangeHolderBtn,
 } = require("./loot/lootButtonActions");
 const {
+  handleLootEditBtn,
+  handleLootAddBtn,
+  handleLootRemoveBtn,
+  handleLootRemoveSelect,
+  handleLootAddModal,
+  handleStampPriceBtn,
+  handleStampPriceModal,
+  handleTaxBtn,
+  handleTaxModal,
+  handleCloseThreadBtn,
+  handleCloseThreadConfirm,
+} = require("./loot/lootEditActions");
+const {
   handleSoldSelect,
   handleGajiSelect,
   handleStampSelect,
@@ -53,6 +66,13 @@ const LOOT_BUTTON_ACTIONS = {
   deletelootbtn: handleDeleteLootBtn,
   deletelootconfirm: handleDeleteLootConfirm,
   changeholderbtn: handleChangeHolderBtn,
+  lootedit: handleLootEditBtn,
+  lootadd: handleLootAddBtn,
+  lootremove: handleLootRemoveBtn,
+  stamppricebtn: handleStampPriceBtn,
+  taxbtn: handleTaxBtn,
+  closethreadbtn: handleCloseThreadBtn,
+  closethreadconfirm: handleCloseThreadConfirm,
 };
 
 // Button actions that are fully self-contained once handed a resolved
@@ -106,6 +126,12 @@ async function handleButton(interaction) {
         flags: MessageFlags.Ephemeral,
       });
     }
+    if (result === "already") {
+      return interaction.reply({
+        content: t(interaction.guildId, "party.join.alreadyIn"),
+        flags: MessageFlags.Ephemeral,
+      });
+    }
   } else if (action === "leave") {
     const removed = removeMember(party.messageId, interaction.user.id);
     if (!removed) {
@@ -136,6 +162,7 @@ const LOOT_SELECT_ACTIONS = {
   gajiselect: handleGajiSelect,
   stampselect: handleStampSelect,
   changeholderselect: handleChangeHolderSelect,
+  lootremoveselect: handleLootRemoveSelect,
 };
 
 async function handleSelectMenu(interaction) {
@@ -159,6 +186,9 @@ const PARTY_MODAL_ACTIONS = {
 const LOOT_MODAL_ACTIONS = {
   soldprice: handleSoldPrice,
   stampmodal: handleStampModal,
+  lootaddmodal: handleLootAddModal,
+  stamppricemodal: handleStampPriceModal,
+  taxmodal: handleTaxModal,
 };
 
 async function handleModalSubmit(interaction) {

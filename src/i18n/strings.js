@@ -159,8 +159,8 @@ const en = {
   "loot.embed.totalGoldApprox": " (approx — some prices couldn't be read)",
   "loot.embed.description": "**Date cleared:** {dateCleared}\n**Loot holder:** <@{lootHolder}>\n**Loot:**\n{items}{total}",
   "loot.embed.stampFieldName": "🎟️ STAMP",
-  "loot.embed.totalGoldStamp": "**Total Gold Stamp:** {total}",
-  "loot.embed.totalGaji": "**Total Payout:** {total}",
+  "loot.embed.totalGoldStamp": "**Total Gold Stamp:** {total} _(🎟️ × {price})_",
+  "loot.embed.totalGaji": "**Payout per member:** {total} _(÷ {members})_",
 
   // ---- loot buttons ----
   "loot.buttons.sold": "SOLD",
@@ -219,6 +219,68 @@ const en = {
   "loot.changeHolder.placeholder": "Pick the new loot holder",
   "loot.changeHolder.currentTag": "⭐ {username} (current)",
   "loot.changeHolder.confirm": "✅ Loot holder changed to <@{userId}>.",
+
+  // ---- public / voice parties ----
+  "party.create.voiceNeeded": "Join a voice channel first, then run `/party create voice` again.",
+  "party.create.voiceOverflow": "⚠️ {count} more member(s) in the voice channel didn't fit in the {slots} slots and weren't added: {mentions}",
+  "party.embed.tapToJoinPublic": "Tap Join below to join",
+  "party.join.alreadyIn": "You're already in this party.",
+
+  // ---- loot: new buttons ----
+  "loot.buttons.stampPrice": "Stamp Price",
+  "loot.buttons.lootEdit": "Loot Edit",
+  "loot.buttons.closeThread": "Close Thread",
+
+  // ---- loot edit ----
+  "loot.edit.recordGone": "Loot data for this party is no longer available.",
+  "loot.edit.noPermission": "Only the loot holder (<@{lootHolder}>), the party leader (<@{leaderId}>) or a server admin can do this.",
+  "loot.edit.prompt": "✏️ Edit loot — the list has **{count}/{max}** item(s). What do you want to do?",
+  "loot.edit.addButton": "Add loot",
+  "loot.edit.removeButton": "Remove loot",
+  "loot.edit.addModalTitle": "Add loot",
+  "loot.edit.addLabel": "Loot to add (one per line)",
+  "loot.edit.addPlaceholder": "One item per line",
+  "loot.edit.empty": "Nothing to add — the box was empty.",
+  "loot.edit.tooMany": "A loot list can hold at most {max} items (it has {count} now). Remove some first.",
+  "loot.edit.added": "✅ Added **{count}** item(s) to the loot list.",
+  "loot.edit.nothingToRemove": "There's no loot to remove.",
+  "loot.edit.removePrompt": "Which item(s) should be removed? You can pick several.",
+  "loot.edit.removePlaceholder": "Pick items to remove",
+  "loot.edit.soldTag": "Already marked sold",
+  "loot.edit.removed": "🗑️ Removed: {names}",
+
+  // ---- stamp price ----
+  "loot.stampPrice.modalTitle": "Stamp price",
+  "loot.stampPrice.label": "Gold value of 1 STAMP",
+  "loot.stampPrice.placeholder": "e.g. 3",
+  "loot.stampPrice.invalid": "\"{raw}\" isn't a valid price. Use a plain number like 3 or 2.5.",
+  "loot.stampPrice.confirm": "🏷️ Stamp price set to **{price}** per STAMP. Total Gold Stamp and Payout were recalculated.",
+
+  // ---- loot summary + tax ----
+  "loot.embed.summaryFieldName": "🧾 Summary",
+  "loot.embed.sumGold": "**Total gold (sold items):** {total}{approx}",
+  "loot.embed.sumSubtotal": "**After stamp:** {total}",
+  "loot.embed.sumTax": "**Tax ({rate}%):** −{total}",
+  "loot.embed.sumNet": "**Total after tax:** {total}",
+  "loot.buttons.tax": "Tax %",
+  "loot.tax.modalTitle": "Tax rate",
+  "loot.tax.label": "Tax rate (%)",
+  "loot.tax.placeholder": "e.g. 0.3",
+  "loot.tax.invalid": "\"{raw}\" isn't a valid percentage. Use a number from 0 to 100, e.g. 0.3.",
+  "loot.tax.confirm": "🧾 Tax rate set to **{rate}%**. The payout was recalculated.",
+
+  // ---- close thread ----
+  "loot.close.prompt": "🔒 Close this thread? It will be locked and archived.",
+  "loot.close.warnUnsold": "\n⚠️ {count} item(s) are still unsold.",
+  "loot.close.warnUnpaid": "\n⚠️ {count} member(s) haven't been paid yet.",
+  "loot.close.confirmYes": "Yes, close thread",
+  "loot.close.confirmNo": "Cancel",
+  "loot.close.cancelled": "👍 Cancelled — the thread stays open.",
+  "loot.close.closing": "🔒 Closing thread...",
+  "loot.close.notice": "🔒 Thread closed by <@{userId}>.",
+  "loot.close.notThread": "This isn't a thread, so there's nothing to close.",
+  "loot.close.noLock": "The thread was archived but couldn't be locked — give the bot the Manage Threads permission to lock closed threads.",
+  "loot.close.failed": "Couldn't close this thread — check the bot's Manage Threads permission.",
 };
 
 const id = {
@@ -374,8 +436,8 @@ const id = {
   "loot.embed.totalGoldApprox": " (perkiraan — ada harga yang tidak terbaca)",
   "loot.embed.description": "**Tanggal clear:** {dateCleared}\n**Bawa loot:** <@{lootHolder}>\n**Loot:**\n{items}{total}",
   "loot.embed.stampFieldName": "🎟️ STAMP",
-  "loot.embed.totalGoldStamp": "**Total Gold Stamp:** {total}",
-  "loot.embed.totalGaji": "**Total Gaji:** {total}",
+  "loot.embed.totalGoldStamp": "**Total Gold Stamp:** {total} _(🎟️ × {price})_",
+  "loot.embed.totalGaji": "**Gaji per member:** {total} _(÷ {members})_",
 
   // ---- loot buttons ----
   "loot.buttons.sold": "SOLD",
@@ -434,6 +496,68 @@ const id = {
   "loot.changeHolder.placeholder": "Pilih pembawa loot baru",
   "loot.changeHolder.currentTag": "⭐ {username} (saat ini)",
   "loot.changeHolder.confirm": "✅ Pembawa loot diubah ke <@{userId}>.",
+
+  // ---- party publik / voice ----
+  "party.create.voiceNeeded": "Masuk ke voice channel dulu, lalu jalankan `/party create voice` lagi.",
+  "party.create.voiceOverflow": "⚠️ {count} member lain di voice channel tidak muat di {slots} slot dan tidak ditambahkan: {mentions}",
+  "party.embed.tapToJoinPublic": "Tap Join di bawah untuk ikut",
+  "party.join.alreadyIn": "Kamu sudah ada di party ini.",
+
+  // ---- loot: tombol baru ----
+  "loot.buttons.stampPrice": "Harga Stamp",
+  "loot.buttons.lootEdit": "Edit Loot",
+  "loot.buttons.closeThread": "Tutup Thread",
+
+  // ---- edit loot ----
+  "loot.edit.recordGone": "Data loot untuk party ini sudah tidak tersedia.",
+  "loot.edit.noPermission": "Hanya pembawa loot (<@{lootHolder}>), party leader (<@{leaderId}>) atau admin server yang bisa melakukan ini.",
+  "loot.edit.prompt": "✏️ Edit loot — daftar berisi **{count}/{max}** item. Mau ngapain?",
+  "loot.edit.addButton": "Tambah loot",
+  "loot.edit.removeButton": "Hapus loot",
+  "loot.edit.addModalTitle": "Tambah loot",
+  "loot.edit.addLabel": "Loot yang ditambah (satu per baris)",
+  "loot.edit.addPlaceholder": "Satu item per baris",
+  "loot.edit.empty": "Tidak ada yang ditambahkan — kolomnya kosong.",
+  "loot.edit.tooMany": "Daftar loot maksimal {max} item (sekarang {count}). Hapus beberapa dulu.",
+  "loot.edit.added": "✅ **{count}** item ditambahkan ke daftar loot.",
+  "loot.edit.nothingToRemove": "Tidak ada loot yang bisa dihapus.",
+  "loot.edit.removePrompt": "Item mana yang mau dihapus? Boleh pilih lebih dari satu.",
+  "loot.edit.removePlaceholder": "Pilih item yang dihapus",
+  "loot.edit.soldTag": "Sudah ditandai terjual",
+  "loot.edit.removed": "🗑️ Dihapus: {names}",
+
+  // ---- harga stamp ----
+  "loot.stampPrice.modalTitle": "Harga stamp",
+  "loot.stampPrice.label": "Nilai gold untuk 1 STAMP",
+  "loot.stampPrice.placeholder": "misal 3",
+  "loot.stampPrice.invalid": "\"{raw}\" bukan harga yang valid. Pakai angka saja, misal 3 atau 2.5.",
+  "loot.stampPrice.confirm": "🏷️ Harga stamp diubah menjadi **{price}** per STAMP. Total Gold Stamp dan Gaji sudah dihitung ulang.",
+
+  // ---- ringkasan loot + pajak ----
+  "loot.embed.summaryFieldName": "🧾 Ringkasan",
+  "loot.embed.sumGold": "**Total gold (item terjual):** {total}{approx}",
+  "loot.embed.sumSubtotal": "**Setelah stamp:** {total}",
+  "loot.embed.sumTax": "**Pajak ({rate}%):** −{total}",
+  "loot.embed.sumNet": "**Total setelah pajak:** {total}",
+  "loot.buttons.tax": "Pajak %",
+  "loot.tax.modalTitle": "Tarif pajak",
+  "loot.tax.label": "Tarif pajak (%)",
+  "loot.tax.placeholder": "misal 0.3",
+  "loot.tax.invalid": "\"{raw}\" bukan persentase yang valid. Pakai angka 0 sampai 100, misal 0.3.",
+  "loot.tax.confirm": "🧾 Tarif pajak diubah menjadi **{rate}%**. Gaji sudah dihitung ulang.",
+
+  // ---- tutup thread ----
+  "loot.close.prompt": "🔒 Tutup thread ini? Thread akan dikunci dan diarsipkan.",
+  "loot.close.warnUnsold": "\n⚠️ Masih ada {count} item yang belum terjual.",
+  "loot.close.warnUnpaid": "\n⚠️ {count} member belum menerima gaji.",
+  "loot.close.confirmYes": "Ya, tutup thread",
+  "loot.close.confirmNo": "Batal",
+  "loot.close.cancelled": "👍 Dibatalkan — thread tetap terbuka.",
+  "loot.close.closing": "🔒 Menutup thread...",
+  "loot.close.notice": "🔒 Thread ditutup oleh <@{userId}>.",
+  "loot.close.notThread": "Ini bukan thread, jadi tidak ada yang bisa ditutup.",
+  "loot.close.noLock": "Thread sudah diarsipkan tapi gagal dikunci — beri bot permission Manage Threads agar thread yang ditutup bisa dikunci.",
+  "loot.close.failed": "Gagal menutup thread ini — cek permission bot (Manage Threads).",
 };
 
 module.exports = { en, id };

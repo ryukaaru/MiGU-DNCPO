@@ -8,9 +8,20 @@ no typing required to sign up.
 ## Features
 
 ### Party organizing
-- `/party create` — post a party listing with activity name, time, note,
-  Nest type, and how many of each role you need. Any role left blank uses
-  this server's default composition (see `/config` below).
+- `/party create standard` — post a role-based party listing with activity
+  name, time, note, Nest type, and how many of each role you need. Any role
+  left blank uses this server's default composition (see `/config` below).
+  *(This used to be plain `/party create`.)*
+- `/party create public` — a public party: just a **name** (plus optional
+  time, note and number of slots, default 8). No roles or classes — one
+  **Join** button, slots are numbered 1–8, and the creator is seated
+  automatically.
+- `/party create voice` — like public, but the roster is filled from the
+  **voice channel you're currently in** (bots are skipped, you always get
+  the first seat, and the name defaults to the voice channel's name). It is a
+  snapshot taken when you run the command; anyone else can still press
+  **Join** while slots remain. If more people are in the channel than
+  slots, the extras are listed privately to you.
 - Click-to-join buttons for every role: **Paladin, Healer, Swordmaster,
   Mercenary, Sorceress, Acrobat, Flexible (DPS)**. Clicking a different
   role moves you there.
@@ -42,11 +53,21 @@ Clicking **Finish** (leader or admin only) walks through:
 Inside the loot thread, the recap embed has its own buttons:
 - **SOLD** — mark an item sold and log the price
 - **STAMP** — record a member's STAMP count
+- **Stamp Price** — change the gold value of one STAMP (default 3);
+  Total Gold Stamp and Payout are recalculated
+- **Loot Edit** — add loot (one per line) or remove one or more loot items
+  after the recap was created (max 25 items)
 - **GAJI** — calculate each member's payout share (splits evenly across
   the actual number of party members, not a fixed number)
 - **Ubah Pembawa Loot** — change who's holding the loot after the fact
+- **Close Thread** — locks and archives the loot thread (after a
+  confirmation that warns about unsold items / unpaid members), so you
+  don't have to wait for an admin
 - **Delete** *(server admins only)* — deletes the thread and its saved
   record, after a confirmation prompt
+
+Stamp Price, Loot Edit and Close Thread can be used by the loot holder, the
+party leader, or a server admin.
 
 ### Character registry
 - `/character add` — register one of your characters (in-game name + class,
@@ -86,8 +107,8 @@ saved loot record before the party listing is cleared).
 ### 1. Create a Discord Application & Bot
 1. Go to <https://discord.com/developers/applications> and click **New Application**.
 2. Go to the **Bot** tab, click **Reset Token** to get your bot token (save it — you won't see it again).
-3. No privileged gateway intents are needed — this bot only uses slash commands, buttons, and threads.
-4. Go to **OAuth2 → URL Generator**, check scopes `bot` and `applications.commands`, and under Bot Permissions check `Send Messages`, `Embed Links`, `Use Slash Commands`, `Create Public Threads`, `Send Messages in Threads`, and `Manage Threads` (needed for the loot thread Delete button). Copy the generated URL and open it to invite the bot to your server.
+3. No *privileged* gateway intents are needed. The bot does use the standard (non-privileged) **Guild Voice States** intent for `/party create voice`; nothing to toggle in the portal for it.
+4. Go to **OAuth2 → URL Generator**, check scopes `bot` and `applications.commands`, and under Bot Permissions check `Send Messages`, `Embed Links`, `Use Slash Commands`, `Create Public Threads`, `Send Messages in Threads`, and `Manage Threads` (needed for the loot thread Delete button and to lock threads on Close Thread). For `/party create voice` the bot also needs **View Channel** on the voice channels it should read. Copy the generated URL and open it to invite the bot to your server.
 
 ### 2. Configure the project
 ```
@@ -101,7 +122,7 @@ Fill in `.env`:
 ### 3. Install & run
 ```
 npm install
-npm run deploy   # registers all slash commands with Discord
+npm run deploy   # registers all slash commands with Discord (re-run after updating — /party create changed shape)
 npm start        # starts the bot
 ```
 If it worked, you'll see `✅ Logged in as YourBot#1234` in the console.
@@ -109,7 +130,9 @@ If it worked, you'll see `✅ Logged in as YourBot#1234` in the console.
 ## Usage
 
 ```
-/party create activity: Molten Core Raid paladins: 2 healers: 2 flexible: 5 time: Tonight 8pm EST note: Min item level 400
+/party create standard activity: Molten Core Raid paladins: 2 healers: 2 flexible: 5 time: Tonight 8pm EST note: Min item level 400
+/party create public name: Farming santai slots: 8
+/party create voice
 ```
 Any role left out uses this server's default (or the bot's built-in default if none is set). This posts an embed with join buttons — anyone can click a role to sign up, or pick a specific class if that role has one.
 

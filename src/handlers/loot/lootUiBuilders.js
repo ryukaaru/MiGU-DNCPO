@@ -1,4 +1,5 @@
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
+const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require("discord.js");
+const { getStampPrice, getTaxRate } = require("../lootManager");
 const { t } = require("../../i18n");
 
 // Parses a free-typed price like "500k", "1.2m", "750rb" into a plain
@@ -22,6 +23,28 @@ function parseGoldAmount(raw) {
 
 function formatGold(num) {
   return new Intl.NumberFormat("id-ID").format(Math.round(num));
+}
+
+// Like formatGold but keeps up to 2 decimals — used for the per-STAMP price,
+// which can be a small/fractional number (e.g. 2.5).
+function formatPrice(num) {
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(num);
+}
+
+// Formats a tax percentage, keeping up to 3 decimals (0.3 -> "0,3").
+function formatRate(num) {
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 3 }).format(num);
+}
+
+// Parses a typed percentage like "0.3", "0,3" or "0.3%". Returns a number
+// from 0 to 100, or null if it can't be read.
+function parsePercent(raw) {
+  if (raw == null) return null;
+  const str = raw.toString().trim().replace(/%/g, "").replace(/\s+/g, "").replace(/,/g, ".");
+  if (!/^\d+(?:\.\d+)?$/.test(str)) return null;
+  const num = parseFloat(str);
+  if (!Number.isFinite(num) || num > 100) return null;
+  return num;
 }
 
 // Builds the loot recap embed from a lootManager record. Sold items get
@@ -51,40 +74,58 @@ function buildLootRecapEmbed(record, guildId) {
   const parsedPrices = soldPrices.filter((p) => p !== null);
   const totalGold = parsedPrices.reduce((sum, p) => sum + p, 0);
   const hasUnparsedPrice = parsedPrices.length !== soldPrices.length;
-  const totalLine =
-    parsedPrices.length > 0
-      ? t(guildId, "loot.embed.totalGold", {
-          total: formatGold(totalGold),
-          approx: hasUnparsedPrice ? t(guildId, "loot.embed.totalGoldApprox") : "",
-        })
-      : "";
 
+  // The total now lives in the Summary field below, so the description
+  // only lists date, holder and items.
   embed.setDescription(
     t(guildId, "loot.embed.description", {
       dateCleared: record.dateCleared,
       lootHolder: record.lootHolder,
       items: lootLines,
-      total: totalLine,
+      total: "",
     })
   );
 
-  if (record.roster && record.roster.length > 0) {
-    const maxCodeLength = Math.max(...record.roster.map((e) => e.code.length));
-    const rosterLines = record.roster.map((e) => {
+  const roster = record.roster ?? [];
+  if (roster.length > 0) {
+    const maxCodeLength = Math.max(...roster.map((e) => e.code.length));
+    const rosterLines = roster.map((e) => {
       const value = e.subclass ? `${e.subclass} <@${e.userId}>` : `<@${e.userId}>`;
       const stampText = e.stamp != null ? ` — 🎟️ ${e.stamp}` : "";
       return `${e.code.padEnd(maxCodeLength)} : ${value}${e.paid ? " ✅" : ""}${stampText}`;
     });
-    const totalStamp = record.roster.reduce((sum, e) => sum + (e.stamp || 0), 0);
-    const totalGoldStamp = totalStamp * 3;
-    const totalGaji = (totalGold - totalGoldStamp) / record.roster.length;
-    rosterLines.push(
-      "",
-      t(guildId, "loot.embed.totalGoldStamp", { total: formatGold(totalGoldStamp) }),
-      t(guildId, "loot.embed.totalGaji", { total: formatGold(totalGaji) })
-    );
     embed.addFields({ name: t(guildId, "loot.embed.stampFieldName"), value: rosterLines.join("\n"), inline: false });
   }
+
+  // Summary:
+  //   total gold (sold items) − total gold stamp = subtotal
+  //   subtotal − tax (subtotal × tax rate) = total after tax
+  //   total after tax ÷ number of members = payout per member
+  // Tax is only taken from a positive subtotal.
+  const totalStamp = roster.reduce((sum, e) => sum + (e.stamp || 0), 0);
+  const stampPrice = getStampPrice(record);
+  const totalGoldStamp = totalStamp * stampPrice;
+  const subtotal = totalGold - totalGoldStamp;
+  const taxRate = getTaxRate(record);
+  const taxAmount = subtotal > 0 ? (subtotal * taxRate) / 100 : 0;
+  const totalAfterTax = subtotal - taxAmount;
+
+  const summaryLines = [
+    t(guildId, "loot.embed.sumGold", {
+      total: formatGold(totalGold),
+      approx: hasUnparsedPrice ? t(guildId, "loot.embed.totalGoldApprox") : "",
+    }),
+    t(guildId, "loot.embed.totalGoldStamp", { total: formatGold(totalGoldStamp), price: formatPrice(stampPrice) }),
+    t(guildId, "loot.embed.sumSubtotal", { total: formatGold(subtotal) }),
+    t(guildId, "loot.embed.sumTax", { rate: formatRate(taxRate), total: formatGold(taxAmount) }),
+    t(guildId, "loot.embed.sumNet", { total: formatGold(totalAfterTax) }),
+  ];
+  if (roster.length > 0) {
+    summaryLines.push(
+      t(guildId, "loot.embed.totalGaji", { total: formatGold(totalAfterTax / roster.length), members: roster.length })
+    );
+  }
+  embed.addFields({ name: t(guildId, "loot.embed.summaryFieldName"), value: summaryLines.join("\n"), inline: false });
 
   return embed;
 }
@@ -96,6 +137,15 @@ function isLootHolder(interaction, record) {
   return interaction.user.id === record.lootHolder;
 }
 
+// Wider permission check for editing the recap itself (loot list, STAMP
+// price, closing the thread): the loot holder, the party leader, or a
+// server admin. Marking items sold / paid stays holder-only.
+function canManageLoot(interaction, record) {
+  if (interaction.user.id === record.lootHolder) return true;
+  if (record.leaderId && interaction.user.id === record.leaderId) return true;
+  return interaction.member?.permissions?.has(PermissionFlagsBits.Administrator) ?? false;
+}
+
 // Whether every loot item has been marked sold. Also true if there are no
 // items at all — nothing to sell means the Payout button should be usable
 // right away.
@@ -103,8 +153,10 @@ function allItemsSold(record) {
   return record.items.every((item) => item.sold);
 }
 
-// Builds the SOLD/GAJI button row for the loot recap message. GAJI (payout)
-// stays disabled until every item is marked sold.
+// Builds the button rows for the loot recap message. GAJI (payout) stays
+// disabled until every item is marked sold.
+//   Row 1: SOLD · PAYOUT · STAMP · STAMP PRICE · TAX %
+//   Row 2: LOOT EDIT · CHANGE HOLDER · CLOSE THREAD · DELETE
 function buildLootButtons(recapMessageId, record, guildId) {
   return [
     new ActionRowBuilder().addComponents(
@@ -125,9 +177,31 @@ function buildLootButtons(recapMessageId, record, guildId) {
         .setEmoji("🎟️")
         .setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
+        .setCustomId(`party:stamppricebtn:${recapMessageId}`)
+        .setLabel(t(guildId, "loot.buttons.stampPrice"))
+        .setEmoji("🏷️")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`party:taxbtn:${recapMessageId}`)
+        .setLabel(t(guildId, "loot.buttons.tax"))
+        .setEmoji("💸")
+        .setStyle(ButtonStyle.Secondary)
+    ),
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`party:lootedit:${recapMessageId}`)
+        .setLabel(t(guildId, "loot.buttons.lootEdit"))
+        .setEmoji("✏️")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
         .setCustomId(`party:changeholderbtn:${recapMessageId}`)
         .setLabel(t(guildId, "loot.buttons.changeHolder"))
         .setEmoji("👑")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`party:closethreadbtn:${recapMessageId}`)
+        .setLabel(t(guildId, "loot.buttons.closeThread"))
+        .setEmoji("🔒")
         .setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId(`party:deletelootbtn:${recapMessageId}`)
@@ -141,7 +215,11 @@ function buildLootButtons(recapMessageId, record, guildId) {
 module.exports = {
   parseGoldAmount,
   formatGold,
+  formatPrice,
+  formatRate,
+  parsePercent,
   isLootHolder,
+  canManageLoot,
   allItemsSold,
   buildLootRecapEmbed,
   buildLootButtons,

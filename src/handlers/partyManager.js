@@ -13,6 +13,8 @@ const ROLE_LABELS = {
   sorceress: "🔥 Sorceress",
   acrobat: "🏹 Acrobat",
   flexible: "🎯 Flexible",
+  // Single open slot type used by public / voice-lobby parties (no class/role).
+  member: "👥 Member",
 };
 
 // Used when a server hasn't configured a custom default via
@@ -27,9 +29,14 @@ const FACTORY_DEFAULT_ROLE_CAPS = {
   flexible: 2,
 };
 
+// Max slots for a public / voice-lobby party (one full Dragon Nest party).
+const PUBLIC_MAX_SLOTS = 8;
+
 // roleCaps: { tank: 1, healer: 1, ... } — any role with cap 0 is simply
 // omitted from party.roles, so it never shows up as a joinable slot.
-function createParty({ messageId, channelId, leaderId, activity, time, note, nestType, roleCaps }) {
+// type: "standard" (role-based), "public" (name only) or "voice" (public, filled
+// from a voice channel).
+function createParty({ messageId, channelId, leaderId, activity, time, note, nestType, roleCaps, type = "standard" }) {
   const roles = {};
   for (const [roleKey, cap] of Object.entries(roleCaps)) {
     if (cap > 0) {
@@ -46,6 +53,7 @@ function createParty({ messageId, channelId, leaderId, activity, time, note, nes
     note: note || null,
     nestType: nestType || null,
     roles,
+    type,
     createdAt: Date.now(),
   };
   parties.set(messageId, party);
@@ -99,6 +107,9 @@ function joinRole(messageId, userId, roleKey, subclass = null) {
   if (!party) return "no-such-party";
   const role = party.roles[roleKey];
   if (!role) return "no-such-role";
+  // Public/voice parties have one plain slot type — clicking Join twice
+  // shouldn't shuffle you to the bottom of the list.
+  if (roleKey === "member" && role.members.some((m) => m.userId === userId)) return "already";
   if (role.members.length >= role.cap) return "full";
 
   removeMember(messageId, userId);
@@ -140,6 +151,7 @@ function getAllMemberIds(party) {
 module.exports = {
   ROLE_LABELS,
   FACTORY_DEFAULT_ROLE_CAPS,
+  PUBLIC_MAX_SLOTS,
   createParty,
   getParty,
   getAllParties,
