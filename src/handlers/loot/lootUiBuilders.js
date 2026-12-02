@@ -47,6 +47,75 @@ function parsePercent(raw) {
   return num;
 }
 
+// All the numbers behind the recap / payout, in one place:
+//   total gold (sold items) − total gold stamp = subtotal
+//   subtotal − tax (subtotal × tax rate) = total after tax
+//   total after tax ÷ members = equal share per member
+// Tax is only taken from a positive subtotal. Each member's own payout is
+// their equal share PLUS the gold value of their own STAMP (see
+// memberPayout below) — stamps are deducted from the pool first, then
+// handed back to whoever holds them.
+function computeLootSummary(record) {
+  const soldPrices = record.items
+    .filter((item) => item.sold && item.price)
+    .map((item) => parseGoldAmount(item.price));
+  const parsedPrices = soldPrices.filter((p) => p !== null);
+  const totalGold = parsedPrices.reduce((sum, p) => sum + p, 0);
+  // If a sold item's price couldn't be parsed, the total is flagged as
+  // approximate rather than silently dropping it.
+  const hasUnparsedPrice = parsedPrices.length !== soldPrices.length;
+
+  const roster = record.roster ?? [];
+  const totalStamp = roster.reduce((sum, e) => sum + (e.stamp || 0), 0);
+  const stampPrice = getStampPrice(record);
+  const totalGoldStamp = totalStamp * stampPrice;
+  const subtotal = totalGold - totalGoldStamp;
+  const taxRate = getTaxRate(record);
+  const taxAmount = subtotal > 0 ? (subtotal * taxRate) / 100 : 0;
+  const totalAfterTax = subtotal - taxAmount;
+  const members = roster.length;
+  const perMember = members > 0 ? totalAfterTax / members : 0;
+
+  return {
+    totalGold,
+    hasUnparsedPrice,
+    totalStamp,
+    stampPrice,
+    totalGoldStamp,
+    subtotal,
+    taxRate,
+    taxAmount,
+    totalAfterTax,
+    members,
+    perMember,
+  };
+}
+
+// One member's payout: equal share + gold value of their own STAMP.
+function memberPayout(entry, summary) {
+  const stampGold = (entry.stamp || 0) * summary.stampPrice;
+  return { stampGold, total: summary.perMember + stampGold };
+}
+
+// The text lines of the Summary block (shared by the recap and the payout
+// table so they always agree).
+function buildSummaryLines(sum, guildId) {
+  const lines = [
+    t(guildId, "loot.embed.sumGold", {
+      total: formatGold(sum.totalGold),
+      approx: sum.hasUnparsedPrice ? t(guildId, "loot.embed.totalGoldApprox") : "",
+    }),
+    t(guildId, "loot.embed.totalGoldStamp", { total: formatGold(sum.totalGoldStamp), price: formatPrice(sum.stampPrice) }),
+    t(guildId, "loot.embed.sumSubtotal", { total: formatGold(sum.subtotal) }),
+    t(guildId, "loot.embed.sumTax", { rate: formatRate(sum.taxRate), total: formatGold(sum.taxAmount) }),
+    t(guildId, "loot.embed.sumNet", { total: formatGold(sum.totalAfterTax) }),
+  ];
+  if (sum.members > 0) {
+    lines.push(t(guildId, "loot.embed.totalGaji", { total: formatPrice(sum.perMember), members: sum.members }));
+  }
+  return lines;
+}
+
 // Builds the loot recap embed from a lootManager record. Sold items get
 // a ✅ marker; unsold ones stay numbered so the Sold dropdown's options
 // line up with what's shown here.
@@ -65,15 +134,6 @@ function buildLootRecapEmbed(record, guildId) {
         .join("\n")
     : t(guildId, "loot.embed.itemsNone");
 
-  // Total is summed only from sold items with a parseable price. If some
-  // sold item's price couldn't be parsed (free-text weirdness), the total
-  // is flagged as approximate rather than silently dropping it.
-  const soldPrices = record.items
-    .filter((item) => item.sold && item.price)
-    .map((item) => parseGoldAmount(item.price));
-  const parsedPrices = soldPrices.filter((p) => p !== null);
-  const totalGold = parsedPrices.reduce((sum, p) => sum + p, 0);
-  const hasUnparsedPrice = parsedPrices.length !== soldPrices.length;
 
   // The total now lives in the Summary field below, so the description
   // only lists date, holder and items.
@@ -97,34 +157,7 @@ function buildLootRecapEmbed(record, guildId) {
     embed.addFields({ name: t(guildId, "loot.embed.stampFieldName"), value: rosterLines.join("\n"), inline: false });
   }
 
-  // Summary:
-  //   total gold (sold items) − total gold stamp = subtotal
-  //   subtotal − tax (subtotal × tax rate) = total after tax
-  //   total after tax ÷ number of members = payout per member
-  // Tax is only taken from a positive subtotal.
-  const totalStamp = roster.reduce((sum, e) => sum + (e.stamp || 0), 0);
-  const stampPrice = getStampPrice(record);
-  const totalGoldStamp = totalStamp * stampPrice;
-  const subtotal = totalGold - totalGoldStamp;
-  const taxRate = getTaxRate(record);
-  const taxAmount = subtotal > 0 ? (subtotal * taxRate) / 100 : 0;
-  const totalAfterTax = subtotal - taxAmount;
-
-  const summaryLines = [
-    t(guildId, "loot.embed.sumGold", {
-      total: formatGold(totalGold),
-      approx: hasUnparsedPrice ? t(guildId, "loot.embed.totalGoldApprox") : "",
-    }),
-    t(guildId, "loot.embed.totalGoldStamp", { total: formatGold(totalGoldStamp), price: formatPrice(stampPrice) }),
-    t(guildId, "loot.embed.sumSubtotal", { total: formatGold(subtotal) }),
-    t(guildId, "loot.embed.sumTax", { rate: formatRate(taxRate), total: formatGold(taxAmount) }),
-    t(guildId, "loot.embed.sumNet", { total: formatGold(totalAfterTax) }),
-  ];
-  if (roster.length > 0) {
-    summaryLines.push(
-      t(guildId, "loot.embed.totalGaji", { total: formatGold(totalAfterTax / roster.length), members: roster.length })
-    );
-  }
+  const summaryLines = buildSummaryLines(computeLootSummary(record), guildId);
   embed.addFields({ name: t(guildId, "loot.embed.summaryFieldName"), value: summaryLines.join("\n"), inline: false });
 
   return embed;
@@ -218,6 +251,9 @@ module.exports = {
   formatPrice,
   formatRate,
   parsePercent,
+  computeLootSummary,
+  memberPayout,
+  buildSummaryLines,
   isLootHolder,
   canManageLoot,
   allItemsSold,

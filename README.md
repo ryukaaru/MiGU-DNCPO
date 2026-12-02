@@ -55,10 +55,13 @@ Inside the loot thread, the recap embed has its own buttons:
 - **STAMP** — record a member's STAMP count
 - **Stamp Price** — change the gold value of one STAMP (default 3);
   Total Gold Stamp and Payout are recalculated
-- **Loot Edit** — add loot (one per line) or remove one or more loot items
-  after the recap was created (max 25 items)
-- **GAJI** — calculate each member's payout share (splits evenly across
-  the actual number of party members, not a fixed number)
+- **Loot Edit** — after the recap was created: add loot (one per line),
+  remove items, or **edit an item** (fix its name or sold price; clearing the
+  price marks it as not sold again). Max 25 items.
+- **PAYOUT** — posts a table in the thread with every member's STAMP, equal
+  share and total (`total = share + gold value of their own STAMP`). Pressing
+  it again, or changing anything on the recap, updates that same table. The
+  table has a **Mark paid** button to tick members off (✅).
 - **Ubah Pembawa Loot** — change who's holding the loot after the fact
 - **Close Thread** — locks and archives the loot thread (after a
   confirmation that warns about unsold items / unpaid members), so you

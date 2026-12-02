@@ -1,6 +1,7 @@
 const { MessageFlags } = require("discord.js");
 const { getLoot, markSold, markStamp } = require("../lootManager");
 const { buildLootRecapEmbed, buildLootButtons, isLootHolder } = require("./lootUiBuilders");
+const { refreshPayoutIfExists } = require("./lootPayout");
 const { t } = require("../../i18n");
 
 async function handleSoldPrice(interaction, parts) {
@@ -40,6 +41,7 @@ async function handleSoldPrice(interaction, parts) {
   } catch (err) {
     // Recap message may have been deleted — not fatal, the sale is still recorded.
   }
+  await refreshPayoutIfExists(interaction, recapMessageId, record);
 
   return interaction.reply({
     content: t(interaction.guildId, "loot.sold.confirm", { item: record.items[index].name, price: harga }),
@@ -89,6 +91,7 @@ async function handleStampModal(interaction, parts) {
   } catch (err) {
     // Recap message may have been deleted — not fatal, the stamp is still recorded.
   }
+  await refreshPayoutIfExists(interaction, recapMessageId, record);
 
   return interaction.reply({
     content: t(interaction.guildId, "loot.stamp.confirm", { userId: record.roster[index].userId, value: stampValue }),

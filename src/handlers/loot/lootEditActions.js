@@ -24,6 +24,7 @@ const {
   getStampPrice,
   setTaxRate,
   getTaxRate,
+  updateItem,
 } = require("../lootManager");
 const {
   buildLootRecapEmbed,
@@ -35,6 +36,7 @@ const {
   formatRate,
   parsePercent,
 } = require("./lootUiBuilders");
+const { refreshPayoutIfExists } = require("./lootPayout");
 const { t } = require("../../i18n");
 
 // Discord select menus hold at most 25 options, and the SOLD / remove
@@ -79,6 +81,8 @@ async function refreshRecap(interaction, recapMessageId, record) {
   } catch (err) {
     // Not fatal.
   }
+  // Keep the payout table (if one was posted) in sync with the change.
+  await refreshPayoutIfExists(interaction, recapMessageId, record);
 }
 
 // ---------------------------------------------------------------------------
@@ -99,6 +103,12 @@ async function handleLootEditBtn(interaction, parts) {
       .setEmoji("➕")
       .setStyle(ButtonStyle.Success)
       .setDisabled(record.items.length >= MAX_LOOT_ITEMS),
+    new ButtonBuilder()
+      .setCustomId(`party:lootchange:${recapMessageId}`)
+      .setLabel(t(interaction.guildId, "loot.edit.changeButton"))
+      .setEmoji("✏️")
+      .setStyle(ButtonStyle.Primary)
+      .setDisabled(record.items.length === 0),
     new ButtonBuilder()
       .setCustomId(`party:lootremove:${recapMessageId}`)
       .setLabel(t(interaction.guildId, "loot.edit.removeButton"))
@@ -182,6 +192,121 @@ async function handleLootAddModal(interaction, parts) {
   await refreshRecap(interaction, recapMessageId, updated);
   return interaction.reply({
     content: t(interaction.guildId, "loot.edit.added", { count: names.length }),
+    flags: MessageFlags.Ephemeral,
+  });
+}
+
+// Button (inside the ephemeral prompt): pick ONE item to edit — fix its
+// name or its sold price (or mark it as not sold again).
+// customId: party:lootchange:<recapMessageId>
+async function handleLootChangeBtn(interaction, parts) {
+  const recapMessageId = parts[2];
+  const record = await loadForManage(interaction, recapMessageId);
+  if (!record) return;
+
+  if (record.items.length === 0) {
+    return interaction.reply({
+      content: t(interaction.guildId, "loot.edit.nothingToEdit"),
+      flags: MessageFlags.Ephemeral,
+    });
+  }
+
+  const options = record.items.slice(0, MAX_LOOT_ITEMS).map((item, i) => ({
+    label: `${i + 1}. ${item.name}`.slice(0, 100),
+    value: String(i),
+    description: (item.sold && item.price
+      ? t(interaction.guildId, "loot.edit.stateSold", { price: item.price })
+      : t(interaction.guildId, "loot.edit.stateUnsold")
+    ).slice(0, 100),
+  }));
+
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId(`party:lootchangeselect:${recapMessageId}`)
+    .setPlaceholder(t(interaction.guildId, "loot.edit.changePlaceholder"))
+    .addOptions(options);
+
+  return interaction.reply({
+    content: t(interaction.guildId, "loot.edit.changePrompt"),
+    components: [new ActionRowBuilder().addComponents(menu)],
+    flags: MessageFlags.Ephemeral,
+  });
+}
+
+// Select submit: open the edit modal pre-filled with the item's current
+// name and sold price.
+// customId: party:lootchangeselect:<recapMessageId>
+async function handleLootChangeSelect(interaction, parts) {
+  const recapMessageId = parts[2];
+  const record = await loadForManage(interaction, recapMessageId, { update: true });
+  if (!record) return;
+
+  const index = Number(interaction.values[0]);
+  const item = record.items[index];
+  if (!item) {
+    return interaction.update({ content: t(interaction.guildId, "loot.edit.itemGone"), components: [] });
+  }
+
+  const modal = new ModalBuilder()
+    .setCustomId(`party:lootchangemodal:${recapMessageId}:${index}`)
+    .setTitle(t(interaction.guildId, "loot.edit.changeModalTitle"));
+
+  const nameInput = new TextInputBuilder()
+    .setCustomId("name")
+    .setLabel(t(interaction.guildId, "loot.edit.changeNameLabel").slice(0, 45))
+    .setStyle(TextInputStyle.Short)
+    .setValue(item.name.slice(0, 100))
+    .setMaxLength(100)
+    .setRequired(true);
+
+  const priceInput = new TextInputBuilder()
+    .setCustomId("price")
+    .setLabel(t(interaction.guildId, "loot.edit.changePriceLabel").slice(0, 45))
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder(t(interaction.guildId, "loot.edit.changePricePlaceholder").slice(0, 100))
+    .setMaxLength(30)
+    .setRequired(false);
+  if (item.sold && item.price) priceInput.setValue(String(item.price).slice(0, 30));
+
+  modal.addComponents(new ActionRowBuilder().addComponents(nameInput), new ActionRowBuilder().addComponents(priceInput));
+  return interaction.showModal(modal);
+}
+
+// Modal submit: save the new name / price. An empty price marks the item
+// as not sold again; a non-empty one must be a readable amount.
+// customId: party:lootchangemodal:<recapMessageId>:<index>
+async function handleLootChangeModal(interaction, parts) {
+  const recapMessageId = parts[2];
+  const index = Number(parts[3]);
+  const record = await loadForManage(interaction, recapMessageId);
+  if (!record) return;
+
+  if (!record.items[index]) {
+    return interaction.reply({ content: t(interaction.guildId, "loot.edit.itemGone"), flags: MessageFlags.Ephemeral });
+  }
+
+  const name = interaction.fields.getTextInputValue("name").trim().slice(0, 100);
+  const priceRaw = interaction.fields.getTextInputValue("price").trim();
+
+  if (!name) {
+    return interaction.reply({ content: t(interaction.guildId, "loot.edit.changeNameEmpty"), flags: MessageFlags.Ephemeral });
+  }
+  if (priceRaw && parseGoldAmount(priceRaw) === null) {
+    return interaction.reply({
+      content: t(interaction.guildId, "loot.edit.changePriceInvalid", { raw: priceRaw }),
+      flags: MessageFlags.Ephemeral,
+    });
+  }
+
+  const updated = updateItem(recapMessageId, index, { name, price: priceRaw || null, userId: interaction.user.id });
+  if (!updated) {
+    return interaction.reply({ content: t(interaction.guildId, "loot.edit.recordGone"), flags: MessageFlags.Ephemeral });
+  }
+
+  await refreshRecap(interaction, recapMessageId, updated);
+  return interaction.reply({
+    content: priceRaw
+      ? t(interaction.guildId, "loot.edit.changedSold", { item: name, price: priceRaw })
+      : t(interaction.guildId, "loot.edit.changedUnsold", { item: name }),
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -471,6 +596,9 @@ module.exports = {
   MAX_LOOT_ITEMS,
   handleLootEditBtn,
   handleLootAddBtn,
+  handleLootChangeBtn,
+  handleLootChangeSelect,
+  handleLootChangeModal,
   handleLootRemoveBtn,
   handleLootRemoveSelect,
   handleLootAddModal,

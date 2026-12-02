@@ -43,7 +43,9 @@ async function handleSoldBtn(interaction, parts) {
   });
 }
 
-async function handleGajiBtn(interaction, parts) {
+// "Mark paid" button on the payout table message: pick who has received
+// their payout (this used to be what the PAYOUT button itself did).
+async function handleMarkPaidBtn(interaction, parts) {
   const recapMessageId = parts[2];
   const record = getLoot(recapMessageId);
   if (!record) {
@@ -292,7 +294,7 @@ async function handleChangeHolderBtn(interaction, parts) {
 
 module.exports = {
   handleSoldBtn,
-  handleGajiBtn,
+  handleMarkPaidBtn,
   handleStampBtn,
   handleDeleteLootBtn,
   handleDeleteLootConfirm,

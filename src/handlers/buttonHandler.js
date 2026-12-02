@@ -30,15 +30,19 @@ const { handleFinishModalSubmit, buildFinishThreadName } = require("./party/part
 
 const {
   handleSoldBtn,
-  handleGajiBtn,
+  handleMarkPaidBtn,
   handleStampBtn,
   handleDeleteLootBtn,
   handleDeleteLootConfirm,
   handleChangeHolderBtn,
 } = require("./loot/lootButtonActions");
+const { handlePayoutBtn } = require("./loot/lootPayout");
 const {
   handleLootEditBtn,
   handleLootAddBtn,
+  handleLootChangeBtn,
+  handleLootChangeSelect,
+  handleLootChangeModal,
   handleLootRemoveBtn,
   handleLootRemoveSelect,
   handleLootAddModal,
@@ -61,13 +65,15 @@ const { handleSoldPrice, handleStampModal } = require("./loot/lootModalActions")
 // parts[2]) rather than a live party.
 const LOOT_BUTTON_ACTIONS = {
   soldbtn: handleSoldBtn,
-  gajibtn: handleGajiBtn,
+  gajibtn: handlePayoutBtn,
+  markpaidbtn: handleMarkPaidBtn,
   stampbtn: handleStampBtn,
   deletelootbtn: handleDeleteLootBtn,
   deletelootconfirm: handleDeleteLootConfirm,
   changeholderbtn: handleChangeHolderBtn,
   lootedit: handleLootEditBtn,
   lootadd: handleLootAddBtn,
+  lootchange: handleLootChangeBtn,
   lootremove: handleLootRemoveBtn,
   stamppricebtn: handleStampPriceBtn,
   taxbtn: handleTaxBtn,
@@ -163,6 +169,7 @@ const LOOT_SELECT_ACTIONS = {
   stampselect: handleStampSelect,
   changeholderselect: handleChangeHolderSelect,
   lootremoveselect: handleLootRemoveSelect,
+  lootchangeselect: handleLootChangeSelect,
 };
 
 async function handleSelectMenu(interaction) {
@@ -187,6 +194,7 @@ const LOOT_MODAL_ACTIONS = {
   soldprice: handleSoldPrice,
   stampmodal: handleStampModal,
   lootaddmodal: handleLootAddModal,
+  lootchangemodal: handleLootChangeModal,
   stamppricemodal: handleStampPriceModal,
   taxmodal: handleTaxModal,
 };

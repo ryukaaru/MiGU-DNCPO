@@ -1,6 +1,7 @@
 const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require("discord.js");
 const { getLoot, markPaid, setLootHolder } = require("../lootManager");
 const { buildLootRecapEmbed, buildLootButtons, isLootHolder } = require("./lootUiBuilders");
+const { refreshPayoutIfExists } = require("./lootPayout");
 const { t } = require("../../i18n");
 
 async function handleSoldSelect(interaction, parts) {
@@ -71,6 +72,7 @@ async function handleGajiSelect(interaction, parts) {
   } catch (err) {
     // Recap message may have been deleted — not fatal, the payment is still recorded.
   }
+  await refreshPayoutIfExists(interaction, recapMessageId, record);
 
   return interaction.update({
     content: t(interaction.guildId, "loot.gaji.confirm", { userId: record.roster[index].userId }),

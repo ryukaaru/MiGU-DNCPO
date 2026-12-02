@@ -146,6 +146,39 @@ function setTaxRate(messageId, rate) {
   return record;
 }
 
+// Edits one loot item by index: renames it and sets/clears its sold price in
+// one go. A non-empty `price` marks the item sold (keeping who first marked
+// it, or `userId` if it wasn't sold yet); an empty `price` marks it unsold
+// again. Returns the updated record, or false if not tracked.
+function updateItem(messageId, index, { name, price, userId }) {
+  const record = lootRecords.get(messageId);
+  if (!record || !record.items[index]) return false;
+  const item = record.items[index];
+  item.name = name;
+  if (price) {
+    item.sold = true;
+    item.soldTo = item.soldTo ?? userId;
+    item.price = price;
+  } else {
+    item.sold = false;
+    item.soldTo = null;
+    item.price = null;
+  }
+  saveToDisk();
+  return record;
+}
+
+// Remembers which message in the thread holds the payout table, so
+// pressing PAYOUT again (or any later change) updates that same message
+// instead of posting a new one every time.
+function setPayoutMessage(messageId, payoutMessageId) {
+  const record = lootRecords.get(messageId);
+  if (!record) return false;
+  record.payoutMessageId = payoutMessageId;
+  saveToDisk();
+  return record;
+}
+
 // Appends new loot items (array of names) to the end of the list. Returns
 // the updated record, or false if not tracked.
 function addItems(messageId, names) {
@@ -185,6 +218,8 @@ module.exports = {
   setStampPrice,
   getTaxRate,
   setTaxRate,
+  updateItem,
+  setPayoutMessage,
   addItems,
   removeItems,
 };
