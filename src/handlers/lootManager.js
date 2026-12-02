@@ -204,8 +204,42 @@ function removeItems(messageId, indices) {
   return record;
 }
 
+// Auto-close timer for the loot thread. `closeAt` is a unix-ms timestamp;
+// it's stored on the record (not just in a setTimeout) so a bot restart can
+// re-arm the timer. Pass null to clear it.
+function setCloseSchedule(messageId, threadId, closeAt) {
+  const record = lootRecords.get(messageId);
+  if (!record) return false;
+  if (closeAt == null) {
+    delete record.closeAt;
+  } else {
+    record.closeAt = closeAt;
+    record.threadId = threadId;
+  }
+  saveToDisk();
+  return record;
+}
+
+// Remembers that the automatic "all paid" message was already posted, so
+// it isn't repeated.
+function setAllPaidNotified(messageId, value = true) {
+  const record = lootRecords.get(messageId);
+  if (!record) return false;
+  record.allPaidNotified = value;
+  saveToDisk();
+  return record;
+}
+
+// Every [messageId, record] pair — used at startup to re-arm close timers.
+function getAllLoot() {
+  return Array.from(lootRecords.entries());
+}
+
 module.exports = {
   DEFAULT_STAMP_PRICE,
+  setCloseSchedule,
+  setAllPaidNotified,
+  getAllLoot,
   DEFAULT_TAX_RATE,
   createLoot,
   getLoot,

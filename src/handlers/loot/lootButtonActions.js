@@ -292,7 +292,47 @@ async function handleChangeHolderBtn(interaction, parts) {
   });
 }
 
+// Posts a message in the thread that @-mentions every member of the roster.
+async function sendToAllMembers(channel, record, guildId, key) {
+  const ids = (record.roster ?? []).map((entry) => entry.userId);
+  if (ids.length === 0) return;
+  await channel.send({
+    content: t(guildId, key, { mentions: ids.map((id) => `<@${id}>`).join(" ") }),
+    allowedMentions: { users: ids },
+  });
+}
+
+// Automatic notice once every member has been marked paid.
+async function notifyAllPaid(channel, record, guildId) {
+  return sendToAllMembers(channel, record, guildId, "loot.allPaid.notice");
+}
+
+// "Done" button on the payout message: pings every member that their payout
+// has been sent. Loot holder only (same rule as Mark paid).
+// customId: party:donebtn:<recapMessageId>
+async function handleDoneBtn(interaction, parts) {
+  const recapMessageId = parts[2];
+  const record = getLoot(recapMessageId);
+  if (!record) {
+    return interaction.reply({ content: t(interaction.guildId, "loot.gaji.recordGone"), flags: MessageFlags.Ephemeral });
+  }
+  if (!isLootHolder(interaction, record)) {
+    return interaction.reply({
+      content: t(interaction.guildId, "loot.gaji.notHolder", { lootHolder: record.lootHolder }),
+      flags: MessageFlags.Ephemeral,
+    });
+  }
+  if (!record.roster || record.roster.length === 0) {
+    return interaction.reply({ content: t(interaction.guildId, "loot.payout.noRoster"), flags: MessageFlags.Ephemeral });
+  }
+
+  await sendToAllMembers(interaction.channel, record, interaction.guildId, "loot.done.notice");
+  return interaction.reply({ content: t(interaction.guildId, "loot.done.confirm"), flags: MessageFlags.Ephemeral });
+}
+
 module.exports = {
+  notifyAllPaid,
+  handleDoneBtn,
   handleSoldBtn,
   handleMarkPaidBtn,
   handleStampBtn,

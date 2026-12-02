@@ -1,6 +1,3 @@
-Based on [raneysha/dragon-nest-party-bot] (https://github.com/raneysha/dragon-nest-party-bot), modified for our server.
-
-
 # Dragon Nest Party Bot
 
 A Discord bot for organizing Dragon Nest parties and raids. Post a listing

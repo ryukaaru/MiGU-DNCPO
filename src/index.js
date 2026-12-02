@@ -3,6 +3,7 @@ const { Client, GatewayIntentBits, Collection, MessageFlags } = require("discord
 const fs = require("fs");
 const path = require("path");
 const { handleButton, handleSelectMenu, handleModalSubmit } = require("./handlers/buttonHandler");
+const { restoreCloseTimers } = require("./handlers/loot/lootClose");
 const { t } = require("./i18n");
 
 const client = new Client({
@@ -19,6 +20,8 @@ for (const file of fs.readdirSync(commandsPath).filter((f) => f.endsWith(".js"))
 
 client.once("ready", () => {
   console.log(`✅ Logged in as ${client.user.tag}`);
+  // Re-arm any thread auto-close timers that were pending before a restart.
+  restoreCloseTimers(client);
 });
 
 client.on("interactionCreate", async (interaction) => {

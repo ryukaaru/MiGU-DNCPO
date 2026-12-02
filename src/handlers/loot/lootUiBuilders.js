@@ -189,58 +189,51 @@ function allItemsSold(record) {
 // Builds the button rows for the loot recap message. GAJI (payout) stays
 // disabled until every item is marked sold.
 //   Row 1: SOLD · PAYOUT · STAMP · STAMP PRICE · TAX %
-//   Row 2: LOOT EDIT · CHANGE HOLDER · CLOSE THREAD · DELETE
+//   Row 2: LOOT EDIT · CHANGE LOOT HOLDER
+// (Close / Open Thread and Delete now live on the payout message.)
+// Every label is forced to UPPERCASE here, whatever language the server uses.
 function buildLootButtons(recapMessageId, record, guildId) {
+  const L = (key) => t(guildId, key).toUpperCase();
   return [
     new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId(`party:soldbtn:${recapMessageId}`)
-        .setLabel(t(guildId, "loot.buttons.sold"))
+        .setLabel(L("loot.buttons.sold"))
         .setEmoji("💰")
         .setStyle(ButtonStyle.Success),
       new ButtonBuilder()
         .setCustomId(`party:gajibtn:${recapMessageId}`)
-        .setLabel(t(guildId, "loot.buttons.gaji"))
+        .setLabel(L("loot.buttons.gaji"))
         .setEmoji("💵")
         .setStyle(ButtonStyle.Primary)
         .setDisabled(!allItemsSold(record)),
       new ButtonBuilder()
         .setCustomId(`party:stampbtn:${recapMessageId}`)
-        .setLabel(t(guildId, "loot.buttons.stamp"))
+        .setLabel(L("loot.buttons.stamp"))
         .setEmoji("🎟️")
         .setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId(`party:stamppricebtn:${recapMessageId}`)
-        .setLabel(t(guildId, "loot.buttons.stampPrice"))
+        .setLabel(L("loot.buttons.stampPrice"))
         .setEmoji("🏷️")
         .setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId(`party:taxbtn:${recapMessageId}`)
-        .setLabel(t(guildId, "loot.buttons.tax"))
+        .setLabel(L("loot.buttons.tax"))
         .setEmoji("💸")
         .setStyle(ButtonStyle.Secondary)
     ),
     new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId(`party:lootedit:${recapMessageId}`)
-        .setLabel(t(guildId, "loot.buttons.lootEdit"))
+        .setLabel(L("loot.buttons.lootEdit"))
         .setEmoji("✏️")
         .setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId(`party:changeholderbtn:${recapMessageId}`)
-        .setLabel(t(guildId, "loot.buttons.changeHolder"))
+        .setLabel(L("loot.buttons.changeHolder"))
         .setEmoji("👑")
-        .setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder()
-        .setCustomId(`party:closethreadbtn:${recapMessageId}`)
-        .setLabel(t(guildId, "loot.buttons.closeThread"))
-        .setEmoji("🔒")
-        .setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder()
-        .setCustomId(`party:deletelootbtn:${recapMessageId}`)
-        .setLabel(t(guildId, "loot.buttons.delete"))
-        .setEmoji("🗑️")
-        .setStyle(ButtonStyle.Danger)
+        .setStyle(ButtonStyle.Secondary)
     ),
   ];
 }

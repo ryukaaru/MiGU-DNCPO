@@ -35,7 +35,9 @@ const {
   handleDeleteLootBtn,
   handleDeleteLootConfirm,
   handleChangeHolderBtn,
+  handleDoneBtn,
 } = require("./loot/lootButtonActions");
+const { handleCloseThreadBtn, handleCloseDurationSelect, handleCloseDurationModal } = require("./loot/lootClose");
 const { handlePayoutBtn } = require("./loot/lootPayout");
 const {
   handleLootEditBtn,
@@ -50,8 +52,6 @@ const {
   handleStampPriceModal,
   handleTaxBtn,
   handleTaxModal,
-  handleCloseThreadBtn,
-  handleCloseThreadConfirm,
 } = require("./loot/lootEditActions");
 const {
   handleSoldSelect,
@@ -78,7 +78,7 @@ const LOOT_BUTTON_ACTIONS = {
   stamppricebtn: handleStampPriceBtn,
   taxbtn: handleTaxBtn,
   closethreadbtn: handleCloseThreadBtn,
-  closethreadconfirm: handleCloseThreadConfirm,
+  donebtn: handleDoneBtn,
 };
 
 // Button actions that are fully self-contained once handed a resolved
@@ -170,6 +170,7 @@ const LOOT_SELECT_ACTIONS = {
   changeholderselect: handleChangeHolderSelect,
   lootremoveselect: handleLootRemoveSelect,
   lootchangeselect: handleLootChangeSelect,
+  closedurselect: handleCloseDurationSelect,
 };
 
 async function handleSelectMenu(interaction) {
@@ -197,6 +198,7 @@ const LOOT_MODAL_ACTIONS = {
   lootchangemodal: handleLootChangeModal,
   stamppricemodal: handleStampPriceModal,
   taxmodal: handleTaxModal,
+  closedurmodal: handleCloseDurationModal,
 };
 
 async function handleModalSubmit(interaction) {

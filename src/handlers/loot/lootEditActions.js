@@ -1,7 +1,6 @@
 // Extra actions on the loot recap message:
 //   - Loot Edit    : add / remove loot items after the recap was created
 //   - Stamp Price  : change the gold value of one STAMP (default 3)
-//   - Close Thread : lock + archive the loot thread once everything is done
 //
 // Who may use these: the loot holder, the party leader, or a server admin
 // (see canManageLoot in lootUiBuilders.js).
@@ -491,107 +490,6 @@ async function handleTaxModal(interaction, parts) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Close Thread
-// ---------------------------------------------------------------------------
-
-// Button: "Close Thread" on the recap. Asks for confirmation first (and
-// warns if items are unsold / members unpaid).
-// customId: party:closethreadbtn:<recapMessageId>
-async function handleCloseThreadBtn(interaction, parts) {
-  const recapMessageId = parts[2];
-  const record = await loadForManage(interaction, recapMessageId);
-  if (!record) return;
-
-  let content = t(interaction.guildId, "loot.close.prompt");
-  const unsold = record.items.filter((item) => !item.sold).length;
-  if (unsold > 0) {
-    content += t(interaction.guildId, "loot.close.warnUnsold", { count: unsold });
-  } else if (allItemsSold(record)) {
-    const unpaid = (record.roster ?? []).filter((entry) => !entry.paid).length;
-    if (unpaid > 0) content += t(interaction.guildId, "loot.close.warnUnpaid", { count: unpaid });
-  }
-
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`party:closethreadconfirm:yes:${recapMessageId}`)
-      .setLabel(t(interaction.guildId, "loot.close.confirmYes"))
-      .setEmoji("🔒")
-      .setStyle(ButtonStyle.Danger),
-    new ButtonBuilder()
-      .setCustomId(`party:closethreadconfirm:no:${recapMessageId}`)
-      .setLabel(t(interaction.guildId, "loot.close.confirmNo"))
-      .setStyle(ButtonStyle.Secondary)
-  );
-
-  return interaction.reply({ content, components: [row], flags: MessageFlags.Ephemeral });
-}
-
-// Confirmation step: locks (so nobody reopens it by accident) and archives
-// the thread. Locking needs the bot's Manage Threads permission; if that's
-// missing the thread is still archived, it just isn't locked.
-// customId: party:closethreadconfirm:<yes|no>:<recapMessageId>
-async function handleCloseThreadConfirm(interaction, parts) {
-  const choice = parts[2];
-  const recapMessageId = parts[3];
-  const record = await loadForManage(interaction, recapMessageId, { update: true });
-  if (!record) return;
-
-  if (choice === "no") {
-    return interaction.update({
-      content: t(interaction.guildId, "loot.close.cancelled"),
-      components: [],
-    });
-  }
-
-  const thread = interaction.channel;
-  if (!thread || !thread.isThread()) {
-    return interaction.update({
-      content: t(interaction.guildId, "loot.close.notThread"),
-      components: [],
-    });
-  }
-
-  // Answer first: once the thread is archived there's nothing to respond in.
-  await interaction.update({
-    content: t(interaction.guildId, "loot.close.closing"),
-    components: [],
-  });
-
-  // Post the notice BEFORE archiving — sending a message into an archived
-  // thread would reopen it.
-  try {
-    await thread.send(t(interaction.guildId, "loot.close.notice", { userId: interaction.user.id }));
-  } catch (err) {
-    // Not fatal.
-  }
-
-  let locked = false;
-  try {
-    await thread.setLocked(true);
-    locked = true;
-  } catch (err) {
-    // Missing Manage Threads — fall through and just archive.
-  }
-
-  try {
-    await thread.setArchived(true);
-  } catch (err) {
-    return interaction.followUp({
-      content: t(interaction.guildId, "loot.close.failed"),
-      flags: MessageFlags.Ephemeral,
-    });
-  }
-
-  if (!locked) {
-    // The thread is archived but the ephemeral message can't be edited in
-    // an archived thread reliably, so this is best effort.
-    await interaction
-      .followUp({ content: t(interaction.guildId, "loot.close.noLock"), flags: MessageFlags.Ephemeral })
-      .catch(() => {});
-  }
-}
-
 module.exports = {
   MAX_LOOT_ITEMS,
   handleLootEditBtn,
@@ -606,6 +504,5 @@ module.exports = {
   handleStampPriceModal,
   handleTaxBtn,
   handleTaxModal,
-  handleCloseThreadBtn,
-  handleCloseThreadConfirm,
+  loadForManage,
 };

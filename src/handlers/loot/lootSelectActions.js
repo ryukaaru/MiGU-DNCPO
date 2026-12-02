@@ -1,5 +1,6 @@
 const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require("discord.js");
-const { getLoot, markPaid, setLootHolder } = require("../lootManager");
+const { getLoot, markPaid, setLootHolder, setAllPaidNotified } = require("../lootManager");
+const { notifyAllPaid } = require("./lootButtonActions");
 const { buildLootRecapEmbed, buildLootButtons, isLootHolder } = require("./lootUiBuilders");
 const { refreshPayoutIfExists } = require("./lootPayout");
 const { t } = require("../../i18n");
@@ -74,10 +75,19 @@ async function handleGajiSelect(interaction, parts) {
   }
   await refreshPayoutIfExists(interaction, recapMessageId, record);
 
-  return interaction.update({
+  const everyonePaid = record.roster.length > 0 && record.roster.every((entry) => entry.paid);
+  const shouldNotify = everyonePaid && !record.allPaidNotified;
+  if (shouldNotify) setAllPaidNotified(recapMessageId, true);
+
+  await interaction.update({
     content: t(interaction.guildId, "loot.gaji.confirm", { userId: record.roster[index].userId }),
     components: [],
   });
+
+  // Last member just got marked paid -> tag everyone once.
+  if (shouldNotify) {
+    await notifyAllPaid(interaction.channel, record, interaction.guildId).catch(() => {});
+  }
 }
 
 async function handleStampSelect(interaction, parts) {

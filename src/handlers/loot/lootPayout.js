@@ -78,7 +78,11 @@ async function buildPayoutPayload(interaction, record, recapMessageId) {
     const stampCount = entry.stamp || 0;
     return {
       name: names[i],
-      stamp: stampCount > 0 ? `${formatPrice(stampCount)} (${formatPrice(stampGold)})` : "0",
+      // "<gold value> gold (<stamp count>)", e.g. 2 stamp @ 6 -> "12 gold (2)"
+      stamp:
+        stampCount > 0
+          ? t(guildId, "loot.payout.stampCell", { gold: formatPrice(stampGold), count: formatPrice(stampCount) })
+          : "0",
       share: formatPrice(summary.perMember),
       total: formatPrice(total),
       paid: entry.paid,
@@ -101,13 +105,31 @@ async function buildPayoutPayload(interaction, record, recapMessageId) {
     .setFooter({ text: t(guildId, "loot.payout.footer") });
 
   const allPaid = roster.length > 0 && roster.every((entry) => entry.paid);
+  // Close/Open Thread is one stacked button: while an auto-close timer is
+  // pending it becomes OPEN THREAD (press = cancel the timer).
+  const closePending = Boolean(record.closeAt);
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`party:markpaidbtn:${recapMessageId}`)
       .setLabel(t(guildId, "loot.payout.markPaidButton"))
       .setEmoji("✅")
       .setStyle(ButtonStyle.Success)
-      .setDisabled(allPaid)
+      .setDisabled(allPaid),
+    new ButtonBuilder()
+      .setCustomId(`party:donebtn:${recapMessageId}`)
+      .setLabel(t(guildId, "loot.payout.doneButton"))
+      .setEmoji("📣")
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId(`party:closethreadbtn:${recapMessageId}`)
+      .setLabel(t(guildId, closePending ? "loot.buttons.openThread" : "loot.buttons.closeThread"))
+      .setEmoji(closePending ? "🔓" : "🔒")
+      .setStyle(closePending ? ButtonStyle.Success : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`party:deletelootbtn:${recapMessageId}`)
+      .setLabel(t(guildId, "loot.buttons.delete"))
+      .setEmoji("🗑️")
+      .setStyle(ButtonStyle.Danger)
   );
 
   return { embeds: [embed], components: [row], allowedMentions: { parse: [] } };
