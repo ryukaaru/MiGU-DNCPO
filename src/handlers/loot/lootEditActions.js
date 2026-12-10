@@ -81,7 +81,7 @@ async function refreshRecap(interaction, recapMessageId, record) {
     // Not fatal.
   }
   // Keep the payout table (if one was posted) in sync with the change.
-  await refreshPayoutIfExists(interaction, recapMessageId, record);
+  refreshPayoutIfExists(interaction, recapMessageId, record);
 }
 
 // ---------------------------------------------------------------------------

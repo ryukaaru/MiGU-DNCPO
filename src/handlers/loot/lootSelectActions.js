@@ -67,22 +67,24 @@ async function handleGajiSelect(interaction, parts) {
     });
   }
 
+  const everyonePaid = record.roster.length > 0 && record.roster.every((entry) => entry.paid);
+  const shouldNotify = everyonePaid && !record.allPaidNotified;
+  if (shouldNotify) setAllPaidNotified(recapMessageId, true);
+
+  // Answer first — Discord only allows 3 seconds — then update the recap
+  // embed and the payout table.
+  await interaction.update({
+    content: t(interaction.guildId, "loot.gaji.confirm", { userId: record.roster[index].userId }),
+    components: [],
+  });
+
   try {
     const recapMessage = await interaction.channel.messages.fetch(recapMessageId);
     await recapMessage.edit({ embeds: [buildLootRecapEmbed(record, interaction.guildId)] });
   } catch (err) {
     // Recap message may have been deleted — not fatal, the payment is still recorded.
   }
-  await refreshPayoutIfExists(interaction, recapMessageId, record);
-
-  const everyonePaid = record.roster.length > 0 && record.roster.every((entry) => entry.paid);
-  const shouldNotify = everyonePaid && !record.allPaidNotified;
-  if (shouldNotify) setAllPaidNotified(recapMessageId, true);
-
-  await interaction.update({
-    content: t(interaction.guildId, "loot.gaji.confirm", { userId: record.roster[index].userId }),
-    components: [],
-  });
+  refreshPayoutIfExists(interaction, recapMessageId, record);
 
   // Last member just got marked paid -> tag everyone once.
   if (shouldNotify) {

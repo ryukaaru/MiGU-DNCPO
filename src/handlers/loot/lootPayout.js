@@ -186,16 +186,27 @@ async function handlePayoutBtn(interaction, parts) {
 }
 
 // Called after anything that changes the numbers (sold price, stamp, tax,
-// loot edit, marking someone paid): if a payout table was already posted,
-// bring it up to date. Best effort — never throws.
-async function refreshPayoutIfExists(interaction, recapMessageId, record) {
-  if (!record?.payoutMessageId) return;
-  try {
-    const existing = await interaction.channel.messages.fetch(record.payoutMessageId);
-    await existing.edit(await buildPayoutPayload(interaction, record, recapMessageId));
-  } catch (err) {
-    // Table message was deleted — nothing to refresh.
-  }
+// loot edit, marking someone paid, close timer): if a payout table was
+// already posted, bring it up to date.
+//
+// By default this runs in the BACKGROUND and callers don't wait for it: it
+// looks up every member's name and edits a message, which can easily take
+// longer than the 3 seconds Discord allows before an interaction must be
+// answered (that was the "Unknown interaction" error on slow connections).
+// Pass { wait: true } only where nothing is waiting on a Discord reply, e.g.
+// the timer that closes the thread, which needs the table updated BEFORE the
+// thread is archived. Never throws.
+function refreshPayoutIfExists(interaction, recapMessageId, record, { wait = false } = {}) {
+  if (!record?.payoutMessageId) return wait ? Promise.resolve() : undefined;
+  const job = (async () => {
+    try {
+      const existing = await interaction.channel.messages.fetch(record.payoutMessageId);
+      await existing.edit(await buildPayoutPayload(interaction, record, recapMessageId));
+    } catch (err) {
+      // Table message was deleted (or the lookup failed) — nothing to refresh.
+    }
+  })();
+  return wait ? job : undefined;
 }
 
 module.exports = { handlePayoutBtn, refreshPayoutIfExists, buildPayoutPayload };

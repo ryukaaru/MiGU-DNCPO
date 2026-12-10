@@ -63,9 +63,15 @@ Inside the loot thread, the recap embed has its own buttons:
   it again, or changing anything on the recap, updates that same table. The
   table has a **Mark paid** button to tick members off (✅).
 - **Ubah Pembawa Loot** — change who's holding the loot after the fact
-- **Close Thread** — locks and archives the loot thread (after a
-  confirmation that warns about unsold items / unpaid members), so you
-  don't have to wait for an admin
+- **Close Thread** *(on the payout message)* — you choose *when*: close now,
+  after a preset (5 min … 24 h) or a **custom number of minutes** (e.g. `720`
+  = 12 hours, up to 7 days). While a timer is pending the button turns into
+  **Open Thread**, which cancels the timer. The close time is saved in
+  `data/loot.json`, so it survives a bot restart, and is also checked against
+  the real clock every minute — on a phone that sleeps (Termux) a plain
+  timer can fire late, so an overdue thread is closed as soon as the bot is
+  awake again. Needs **Manage Threads** to lock the thread. Warns about
+  unsold items / unpaid members. No need to wait for an admin
 - **Delete** *(server admins only)* — deletes the thread and its saved
   record, after a confirmation prompt
 
