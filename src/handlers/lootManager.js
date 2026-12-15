@@ -7,38 +7,35 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { createStore, DATA_DIR } = require("./shared/jsonStore");
 
-const DATA_DIR = path.join(__dirname, "..", "..", "data");
-const DATA_FILE = path.join(DATA_DIR, "loot.json");
+// Writes are batched + atomic + compact (see shared/jsonStore.js), so a busy
+// loot thread no longer rewrites a big pretty-printed file on every click.
+const store = createStore("loot.json");
+const ARCHIVE_FILE = path.join(DATA_DIR, "loot-archive.jsonl");
 
 const lootRecords = new Map();
 
 // Loads loot.json into memory at startup. If the file doesn't exist yet
 // (first run) or is unreadable, starts empty instead of crashing.
 function loadFromDisk() {
-  try {
-    const raw = fs.readFileSync(DATA_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    for (const [messageId, record] of Object.entries(parsed)) {
-      lootRecords.set(messageId, record);
+  const parsed = store.load() ?? {};
+  let stamped = false;
+  for (const [messageId, record] of Object.entries(parsed)) {
+    // Records from before createdAt existed start their age clock now.
+    if (!record.createdAt) {
+      record.createdAt = Date.now();
+      stamped = true;
     }
-  } catch (err) {
-    if (err.code !== "ENOENT") {
-      console.error("Couldn't read loot.json, starting with no loot records:", err.message);
-    }
+    lootRecords.set(messageId, record);
   }
+  if (stamped) saveToDisk();
 }
 
-// Writes the full in-memory loot record set back out to disk. Called
-// after every mutation so the file is always current.
+// Schedules a write of the full in-memory loot record set. Called after
+// every mutation.
 function saveToDisk() {
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const asObject = Object.fromEntries(lootRecords);
-    fs.writeFileSync(DATA_FILE, JSON.stringify(asObject, null, 2));
-  } catch (err) {
-    console.error("Couldn't save loot.json:", err.message);
-  }
+  store.save(() => Object.fromEntries(lootRecords));
 }
 
 loadFromDisk();
@@ -46,6 +43,7 @@ loadFromDisk();
 // record shape: { activity, dateCleared, lootHolder, rosterText,
 // leaderExtra, items: [{ name, sold, soldTo }] }
 function createLoot(messageId, record) {
+  if (!record.createdAt) record.createdAt = Date.now();
   lootRecords.set(messageId, record);
   saveToDisk();
 }
@@ -235,8 +233,58 @@ function getAllLoot() {
   return Array.from(lootRecords.entries());
 }
 
+// ---------------------------------------------------------------------------
+// Housekeeping: loot.json only needs the threads that are still in use.
+//   - finished records (everything sold AND everyone paid) are archived after
+//     LOOT_KEEP_DAYS_DONE days (default 7)
+//   - any record is archived after LOOT_KEEP_DAYS_MAX days (default 60)
+// Archived records are appended to data/loot-archive.jsonl (one JSON object
+// per line, never loaded into memory) and removed from loot.json. Records with
+// a pending auto-close timer are left alone.
+// ---------------------------------------------------------------------------
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function envDays(name, fallback) {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+function isFinished(record) {
+  const allSold = record.items.every((item) => item.sold);
+  const allPaid = Boolean(record.roster?.length) && record.roster.every((entry) => entry.paid);
+  return allSold && allPaid;
+}
+
+// Returns how many records were archived.
+function pruneOldLoot() {
+  const doneAfter = envDays("LOOT_KEEP_DAYS_DONE", 7) * DAY_MS;
+  const maxAfter = envDays("LOOT_KEEP_DAYS_MAX", 60) * DAY_MS;
+  const now = Date.now();
+
+  const lines = [];
+  for (const [messageId, record] of lootRecords) {
+    if (record.closeAt) continue;
+    const age = now - (record.createdAt ?? now);
+    if (age >= maxAfter || (age >= doneAfter && isFinished(record))) {
+      lines.push(JSON.stringify({ messageId, archivedAt: now, ...record }));
+      lootRecords.delete(messageId);
+    }
+  }
+  if (lines.length === 0) return 0;
+
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.appendFileSync(ARCHIVE_FILE, lines.join("\n") + "\n");
+  } catch (err) {
+    console.error("Couldn't write loot-archive.jsonl:", err.message);
+  }
+  saveToDisk();
+  return lines.length;
+}
+
 module.exports = {
   DEFAULT_STAMP_PRICE,
+  pruneOldLoot,
   setCloseSchedule,
   setAllPaidNotified,
   getAllLoot,

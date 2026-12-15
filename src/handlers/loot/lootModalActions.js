@@ -2,6 +2,7 @@ const { MessageFlags } = require("discord.js");
 const { getLoot, markSold, markStamp } = require("../lootManager");
 const { buildLootRecapEmbed, buildLootButtons, isLootHolder } = require("./lootUiBuilders");
 const { refreshPayoutIfExists } = require("./lootPayout");
+const { loadForManage } = require("./lootEditActions");
 const { t } = require("../../i18n");
 
 async function handleSoldPrice(interaction, parts) {
@@ -41,7 +42,7 @@ async function handleSoldPrice(interaction, parts) {
   } catch (err) {
     // Recap message may have been deleted — not fatal, the sale is still recorded.
   }
-  refreshPayoutIfExists(interaction, recapMessageId, record);
+  await refreshPayoutIfExists(interaction, recapMessageId, record);
 
   return interaction.reply({
     content: t(interaction.guildId, "loot.sold.confirm", { item: record.items[index].name, price: harga }),
@@ -91,7 +92,7 @@ async function handleStampModal(interaction, parts) {
   } catch (err) {
     // Recap message may have been deleted — not fatal, the stamp is still recorded.
   }
-  refreshPayoutIfExists(interaction, recapMessageId, record);
+  await refreshPayoutIfExists(interaction, recapMessageId, record);
 
   return interaction.reply({
     content: t(interaction.guildId, "loot.stamp.confirm", { userId: record.roster[index].userId, value: stampValue }),
@@ -99,4 +100,29 @@ async function handleStampModal(interaction, parts) {
   });
 }
 
-module.exports = { handleSoldPrice, handleStampModal };
+// Custom message from the payout menu's Ping button -> posted in the thread
+// with every roster member mentioned (and only users — never @everyone/roles).
+// customId: party:payoutpingmodal:<recapMessageId>
+async function handlePayoutPingModal(interaction, parts) {
+  const recapMessageId = parts[2];
+  const record = await loadForManage(interaction, recapMessageId);
+  if (!record) return;
+
+  const ids = (record.roster ?? []).map((entry) => entry.userId);
+  if (ids.length === 0) {
+    return interaction.reply({ content: t(interaction.guildId, "loot.payout.noRoster"), flags: MessageFlags.Ephemeral });
+  }
+
+  const message = interaction.fields.getTextInputValue("message").trim();
+  return interaction.reply({
+    content: t(interaction.guildId, "loot.ping.broadcast", {
+      username: interaction.user.username,
+      activity: record.activity,
+      message,
+      mentions: ids.map((id) => `<@${id}>`).join(" "),
+    }),
+    allowedMentions: { users: ids },
+  });
+}
+
+module.exports = { handleSoldPrice, handleStampModal, handlePayoutPingModal };

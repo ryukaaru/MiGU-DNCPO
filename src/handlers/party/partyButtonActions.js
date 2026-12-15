@@ -6,7 +6,8 @@ const {
   ActionRowBuilder,
   StringSelectMenuBuilder,
 } = require("discord.js");
-const { getParty, deleteParty, isMember, getAllMemberIds, ROLE_LABELS } = require("../partyManager");
+const { getParty, disbandParty, isMember, getAllMemberIds } = require("../partyManager");
+const { getRoleLabel } = require("../jobManager");
 const { isLeaderOrAdmin } = require("../shared/permissions");
 const { t } = require("../../i18n");
 
@@ -50,7 +51,7 @@ async function handleAssign(interaction, party) {
     .filter(([, role]) => role.members.length < role.cap)
     .map(([roleKey, role]) => ({
       label: t(interaction.guildId, "party.assign.rolePlaceholder", {
-        role: ROLE_LABELS[roleKey],
+        role: getRoleLabel(interaction.guildId, roleKey),
         open: role.cap - role.members.length,
       }),
       value: roleKey,
@@ -97,7 +98,7 @@ async function handleKick(interaction, party) {
         // If the fetch fails for some reason, fall back to showing the raw ID.
       }
 
-      const roleLabel = ROLE_LABELS[roleKey];
+      const roleLabel = getRoleLabel(interaction.guildId, roleKey);
       const label = member.subclass
         ? `${username} — ${roleLabel} (${member.subclass})`
         : `${username} — ${roleLabel}`;
@@ -171,7 +172,8 @@ async function handleDisband(interaction, party) {
     });
   }
 
-  deleteParty(party.messageId);
+  // Keep a backup copy so /party restore can bring it back.
+  disbandParty(party.messageId, { reason: "disband", userId: interaction.user.id });
   return interaction.update({
     content: t(interaction.guildId, "party.disband.confirm"),
     embeds: [],
@@ -249,7 +251,7 @@ async function handleFinishConfirm(interaction, parts) {
     });
   }
 
-  deleteParty(messageId);
+  disbandParty(messageId, { reason: "finish", userId: interaction.user.id });
   try {
     const oldChannel = await interaction.client.channels.fetch(party.channelId);
     const oldMessage = await oldChannel.messages.fetch(party.messageId);

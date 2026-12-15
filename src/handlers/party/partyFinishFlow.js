@@ -21,12 +21,12 @@ function buildFinishThreadName(activity, dateCleared, lootHolder) {
 // at finish-time, from the party that's about to be deleted. Each entry
 // tracks its own `paid` flag so the Gaji button can check members off
 // individually. The leader gets a 👑 entry if they didn't fill a role.
-function buildLootRoster(party) {
+function buildLootRoster(party, guildId) {
   const roster = [];
   for (const [roleKey, role] of Object.entries(party.roles)) {
     role.members.forEach((member, i) => {
       roster.push({
-        code: getSlotCode(roleKey, i, role.cap),
+        code: getSlotCode(roleKey, i, role.cap, guildId),
         userId: member.userId,
         subclass: member.subclass,
         paid: false,
@@ -101,7 +101,7 @@ async function handleFinishModalSubmit(interaction) {
     dateCleared,
     lootHolder: lootHolderId,
     leaderId: party.leaderId,
-    roster: buildLootRoster(party),
+    roster: buildLootRoster(party, interaction.guildId),
     items: lootItems,
   };
   const recapEmbed = buildLootRecapEmbed(lootRecord, interaction.guildId);
@@ -119,6 +119,16 @@ async function handleFinishModalSubmit(interaction) {
       // Fall back to the current channel if the configured one is invalid
       // (wrong ID, bot removed from it, etc.) rather than failing outright.
     }
+  }
+
+  // The cached channel (and the configured loot channel's fetch) can come
+  // back null — e.g. the bot can't see that channel. Try fetching the
+  // current channel by ID before giving up.
+  if (!threadChannel) {
+    threadChannel = await interaction.client.channels.fetch(interaction.channelId).catch(() => null);
+  }
+  if (!threadChannel) {
+    return interaction.editReply({ content: t(interaction.guildId, "party.finish.threadFailed") });
   }
 
   // Forum channels create threads differently from regular text channels:

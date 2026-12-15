@@ -4,7 +4,7 @@
 const { MessageFlags } = require("discord.js");
 const { getParty, joinRole, removeMember } = require("./partyManager");
 const { buildPartyEmbed, buildPartyButtons } = require("./uiBuilders");
-const { hasSubclasses } = require("./roleClasses");
+const { hasSubclasses } = require("./jobManager");
 const { buildSubclassPrompt } = require("./shared/classPicker");
 const { t } = require("../i18n");
 
@@ -35,7 +35,7 @@ const {
   handleDeleteLootBtn,
   handleDeleteLootConfirm,
   handleChangeHolderBtn,
-  handleDoneBtn,
+  handlePayoutPingBtn,
 } = require("./loot/lootButtonActions");
 const { handleCloseThreadBtn, handleCloseDurationSelect, handleCloseDurationModal } = require("./loot/lootClose");
 const { handlePayoutBtn } = require("./loot/lootPayout");
@@ -59,7 +59,7 @@ const {
   handleStampSelect,
   handleChangeHolderSelect,
 } = require("./loot/lootSelectActions");
-const { handleSoldPrice, handleStampModal } = require("./loot/lootModalActions");
+const { handleSoldPrice, handleStampModal, handlePayoutPingModal } = require("./loot/lootModalActions");
 
 // Button actions that key off a loot recap message (recapMessageId in
 // parts[2]) rather than a live party.
@@ -78,7 +78,8 @@ const LOOT_BUTTON_ACTIONS = {
   stamppricebtn: handleStampPriceBtn,
   taxbtn: handleTaxBtn,
   closethreadbtn: handleCloseThreadBtn,
-  donebtn: handleDoneBtn,
+  payoutpingbtn: handlePayoutPingBtn,
+  donebtn: handlePayoutPingBtn, // buttons on payout messages posted before the rename
 };
 
 // Button actions that are fully self-contained once handed a resolved
@@ -122,7 +123,7 @@ async function handleButton(interaction) {
   // "refresh the party embed" step below instead of fully owning their
   // own response.
   if (action === "join") {
-    if (hasSubclasses(roleKey)) {
+    if (hasSubclasses(interaction.guildId, roleKey)) {
       return interaction.reply(buildSubclassPrompt(party.messageId, roleKey, interaction.guildId));
     }
     const result = joinRole(party.messageId, interaction.user.id, roleKey);
@@ -199,6 +200,7 @@ const LOOT_MODAL_ACTIONS = {
   stamppricemodal: handleStampPriceModal,
   taxmodal: handleTaxModal,
   closedurmodal: handleCloseDurationModal,
+  payoutpingmodal: handlePayoutPingModal,
 };
 
 async function handleModalSubmit(interaction) {

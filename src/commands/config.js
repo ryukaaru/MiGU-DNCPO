@@ -113,7 +113,14 @@ module.exports = {
       // Any role left blank falls back to the bot's built-in default for
       // that specific role — so admins only need to specify what they
       // want to change, not the whole composition every time.
+      // Roles added with /job add-role have no option here — keep whatever
+      // slots they already have in the current default.
       const roleCaps = {};
+      const currentComp = getDefaultPartyComp(interaction.guildId) ?? {};
+      const builtInKeys = new Set(Object.values(OPTION_TO_ROLE_KEY));
+      for (const [roleKey, cap] of Object.entries(currentComp)) {
+        if (!builtInKeys.has(roleKey)) roleCaps[roleKey] = cap;
+      }
       for (const [optionName, roleKey] of Object.entries(OPTION_TO_ROLE_KEY)) {
         const value = interaction.options.getInteger(optionName);
         roleCaps[roleKey] = value ?? FACTORY_DEFAULT_ROLE_CAPS[roleKey];

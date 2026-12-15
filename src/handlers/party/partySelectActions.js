@@ -6,8 +6,8 @@ const {
   TextInputBuilder,
   TextInputStyle,
 } = require("discord.js");
-const { getParty, joinRole, removeMember, ROLE_LABELS } = require("../partyManager");
-const { hasSubclasses, getSubclasses } = require("../roleClasses");
+const { getParty, joinRole, removeMember } = require("../partyManager");
+const { getRoleLabel, hasSubclasses, getSubclasses } = require("../jobManager");
 const { isLeaderOrAdmin } = require("../shared/permissions");
 const { chunkArray } = require("../shared/classPicker");
 const { refreshPartyMessage } = require("./partyMessages");
@@ -40,10 +40,10 @@ async function handleAssignRole(interaction, parts) {
 
   const userMenu = new UserSelectMenuBuilder()
     .setCustomId(`party:assignuser:${messageId}:${roleKey}`)
-    .setPlaceholder(t(interaction.guildId, "party.assign.userPlaceholder", { role: ROLE_LABELS[roleKey] }));
+    .setPlaceholder(t(interaction.guildId, "party.assign.userPlaceholder", { role: getRoleLabel(interaction.guildId, roleKey) }));
 
   return interaction.update({
-    content: t(interaction.guildId, "party.assign.userPrompt", { role: ROLE_LABELS[roleKey] }),
+    content: t(interaction.guildId, "party.assign.userPrompt", { role: getRoleLabel(interaction.guildId, roleKey) }),
     components: [new ActionRowBuilder().addComponents(userMenu)],
   });
 }
@@ -76,8 +76,8 @@ async function handleAssignUser(interaction, parts) {
   const targetUserId = interaction.values[0];
   const targetUsername = interaction.users?.get(targetUserId)?.username ?? targetUserId;
 
-  if (hasSubclasses(roleKey)) {
-    const subclasses = getSubclasses(roleKey);
+  if (hasSubclasses(interaction.guildId, roleKey)) {
+    const subclasses = getSubclasses(interaction.guildId, roleKey);
     const chunks = chunkArray(subclasses, 25);
 
     const rows = chunks.map((chunk, i) => {
@@ -99,7 +99,7 @@ async function handleAssignUser(interaction, parts) {
     return interaction.update({
       content: t(interaction.guildId, "party.assign.classQuestion", {
         userId: targetUserId,
-        role: ROLE_LABELS[roleKey],
+        role: getRoleLabel(interaction.guildId, roleKey),
       }),
       components: rows,
     });
@@ -117,7 +117,7 @@ async function handleAssignUser(interaction, parts) {
   return interaction.update({
     content: t(interaction.guildId, "party.assign.confirmNoClass", {
       userId: targetUserId,
-      role: ROLE_LABELS[roleKey],
+      role: getRoleLabel(interaction.guildId, roleKey),
     }),
     components: [],
   });
@@ -154,7 +154,7 @@ async function handleAssignClass(interaction, parts) {
     content: t(interaction.guildId, "party.assign.confirmWithClass", {
       userId: targetUserId,
       subclass,
-      role: ROLE_LABELS[roleKey],
+      role: getRoleLabel(interaction.guildId, roleKey),
     }),
     components: [],
   });
@@ -264,7 +264,7 @@ async function handlePickClass(interaction, parts) {
   return interaction.update({
     content: t(interaction.guildId, "party.pickclass.confirm", {
       subclass,
-      role: ROLE_LABELS[roleKey],
+      role: getRoleLabel(interaction.guildId, roleKey),
     }),
     components: [],
   });

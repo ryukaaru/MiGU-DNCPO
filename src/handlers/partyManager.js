@@ -1,33 +1,19 @@
-// In-memory store of active party listings, keyed by the Discord message ID
-// that hosts the party's embed. Not persisted to disk — parties are meant
-// to be short-lived (form up, run it, finish it), so a restart clearing
-// them is an acceptable trade-off for staying simple.
+// Store of active party listings, keyed by the Discord message ID that hosts
+// the party's embed. Saved to data/parties.json after every change, so a bot
+// restart doesn't lose parties (their buttons keep working afterwards).
+// When a party is disbanded/finished it is copied to the backup store first
+// (see partyBackupManager.js) so it can be brought back with /party restore.
 
-const parties = new Map();
+const { createStore } = require("./shared/jsonStore");
+const { FACTORY_DEFAULT_ROLE_CAPS, getRoleLabel } = require("./jobManager");
+const { archiveParty } = require("./partyBackupManager");
 
-const ROLE_LABELS = {
-  tank: "🛡️ Paladin",
-  healer: "💉 Healer",
-  swordmaster: "⚔️ Swordmaster",
-  mercenary: "🔨 Mercenary",
-  sorceress: "🔥 Sorceress",
-  acrobat: "🏹 Acrobat",
-  flexible: "🎯 Flexible",
-  // Single open slot type used by public / voice-lobby parties (no class/role).
-  member: "👥 Member",
-};
+const store = createStore("parties.json");
+const parties = new Map(Object.entries(store.load() ?? {}));
 
-// Used when a server hasn't configured a custom default via
-// /config set-default-party.
-const FACTORY_DEFAULT_ROLE_CAPS = {
-  tank: 1,
-  healer: 1,
-  swordmaster: 1,
-  mercenary: 1,
-  sorceress: 1,
-  acrobat: 1,
-  flexible: 2,
-};
+function persist() {
+  store.save(() => Object.fromEntries(parties));
+}
 
 // Max slots for a public / voice-lobby party (one full Dragon Nest party).
 const PUBLIC_MAX_SLOTS = 8;
@@ -36,7 +22,7 @@ const PUBLIC_MAX_SLOTS = 8;
 // omitted from party.roles, so it never shows up as a joinable slot.
 // type: "standard" (role-based), "public" (name only) or "voice" (public, filled
 // from a voice channel).
-function createParty({ messageId, channelId, leaderId, activity, time, note, nestType, roleCaps, type = "standard" }) {
+function createParty({ messageId, channelId, guildId = null, leaderId, activity, time, note, nestType, roleCaps, type = "standard" }) {
   const roles = {};
   for (const [roleKey, cap] of Object.entries(roleCaps)) {
     if (cap > 0) {
@@ -47,6 +33,7 @@ function createParty({ messageId, channelId, leaderId, activity, time, note, nes
   const party = {
     messageId,
     channelId,
+    guildId,
     leaderId,
     activity,
     time: time || null,
@@ -57,6 +44,7 @@ function createParty({ messageId, channelId, leaderId, activity, time, note, nes
     createdAt: Date.now(),
   };
   parties.set(messageId, party);
+  persist();
   return party;
 }
 
@@ -69,7 +57,34 @@ function getAllParties() {
 }
 
 function deleteParty(messageId) {
-  return parties.delete(messageId);
+  const existed = parties.delete(messageId);
+  if (existed) persist();
+  return existed;
+}
+
+// Removes a party but keeps a backup copy first, so it can be restored with
+// /party restore. reason: "disband" | "finish". Returns the backup id, or
+// null if the party didn't exist.
+function disbandParty(messageId, { reason = "disband", userId = null } = {}) {
+  const party = parties.get(messageId);
+  if (!party) return null;
+  const backupId = archiveParty(party, { reason, userId });
+  parties.delete(messageId);
+  persist();
+  return backupId;
+}
+
+// Brings a backed-up party back to life under a new message (and channel).
+// The roster is kept exactly as it was.
+function restoreParty(partyData, { messageId, channelId, guildId }) {
+  const party = JSON.parse(JSON.stringify(partyData));
+  party.messageId = messageId;
+  party.channelId = channelId;
+  party.guildId = guildId;
+  party.createdAt = Date.now();
+  parties.set(messageId, party);
+  persist();
+  return party;
 }
 
 // Moves a party's data to a new message ID — used by /party recall, which
@@ -81,6 +96,7 @@ function rekeyParty(oldMessageId, newMessageId) {
   parties.delete(oldMessageId);
   party.messageId = newMessageId;
   parties.set(newMessageId, party);
+  persist();
   return party;
 }
 
@@ -96,6 +112,7 @@ function updateParty(messageId, { activity, time } = {}) {
   if (!party) return null;
   if (activity !== undefined) party.activity = activity;
   if (time !== undefined) party.time = time || null;
+  persist();
   return party;
 }
 
@@ -114,6 +131,7 @@ function joinRole(messageId, userId, roleKey, subclass = null) {
 
   removeMember(messageId, userId);
   role.members.push({ userId, subclass });
+  persist();
   return "joined";
 }
 
@@ -126,6 +144,7 @@ function removeMember(messageId, userId) {
     const idx = role.members.findIndex((m) => m.userId === userId);
     if (idx !== -1) {
       role.members.splice(idx, 1);
+      persist();
       return true;
     }
   }
@@ -149,13 +168,15 @@ function getAllMemberIds(party) {
 }
 
 module.exports = {
-  ROLE_LABELS,
+  getRoleLabel,
   FACTORY_DEFAULT_ROLE_CAPS,
   PUBLIC_MAX_SLOTS,
   createParty,
   getParty,
   getAllParties,
   deleteParty,
+  disbandParty,
+  restoreParty,
   rekeyParty,
   updateParty,
   joinRole,

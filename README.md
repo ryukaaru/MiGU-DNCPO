@@ -63,15 +63,9 @@ Inside the loot thread, the recap embed has its own buttons:
   it again, or changing anything on the recap, updates that same table. The
   table has a **Mark paid** button to tick members off (✅).
 - **Ubah Pembawa Loot** — change who's holding the loot after the fact
-- **Close Thread** *(on the payout message)* — you choose *when*: close now,
-  after a preset (5 min … 24 h) or a **custom number of minutes** (e.g. `720`
-  = 12 hours, up to 7 days). While a timer is pending the button turns into
-  **Open Thread**, which cancels the timer. The close time is saved in
-  `data/loot.json`, so it survives a bot restart, and is also checked against
-  the real clock every minute — on a phone that sleeps (Termux) a plain
-  timer can fire late, so an overdue thread is closed as soon as the bot is
-  awake again. Needs **Manage Threads** to lock the thread. Warns about
-  unsold items / unpaid members. No need to wait for an admin
+- **Close Thread** — locks and archives the loot thread (after a
+  confirmation that warns about unsold items / unpaid members), so you
+  don't have to wait for an admin
 - **Delete** *(server admins only)* — deletes the thread and its saved
   record, after a confirmation prompt
 
@@ -98,18 +92,55 @@ party leader, or a server admin.
   2 Flexible — 8 total)
 - `view` — see the server's current settings
 
+### Jobs (roles & classes)
+`/job` lets you reorganize the role buttons and their classes without touching
+code. Changes apply to that server only. It is **locked by default**: the bot
+owner (`OWNER_ID`) can always use it, and admins of other servers can use it
+only after the owner runs `/owner jobs-allow server_id:<id>`.
+- `list` — every role button, its classes and default slots
+- `add-class` — add a class to an existing role (e.g. Light Fury → Healer);
+  `also_in` adds it to a second role, and it goes into Flexible too unless you
+  set `also_flexible` to false
+- `remove-class` — take a class out of a role
+- `add-role` — create a new role button (name, emoji, button text, optional
+  classes and default slots)
+- `edit-role` — rename a role or change its emoji / button text
+- `remove-role` — delete a role button
+- `slots` — set how many slots a role gets in the default party
+- `reset` — go back to the bot's built-in list
+
+Owner-only `/owner` commands: `jobs-allow`, `jobs-deny` (`reset: true` also wipes
+that server's custom jobs), `jobs-list`, `jobs-reset`.
+
+Roles added with `add-role` have no slash option of their own, so use the
+`extra` option of `/party create standard`, e.g. `extra: Archer:1, Healer:2`.
+A party can show at most 9 different role buttons.
+
+### Restoring parties
+Parties are saved to disk and survive a restart. When a party is disbanded
+(or finished and then disbanded) a backup is kept for 30 days (max 25 per
+server). `/party restore` brings one back — roster included — in the channel
+you run it in. Only the party's original leader or an admin can restore it.
+
 ## Data persistence
 
 Everything that should survive a bot restart is saved to JSON files in a
 `data/` folder, created automatically the first time it's needed:
 - `data/characters.json` — registered characters
+- `data/parties.json` — active party listings
+- `data/party-backups.json` — disbanded/finished parties (for `/party restore`)
+- `data/jobs.json` — per-server role/class changes from `/job`
+- `data/jobAccess.json` — servers the owner has unlocked `/job` for
 - `data/loot.json` — loot recap records (items, roster, sold/STAMP status)
+- `data/loot-archive.jsonl` — old loot records moved out of `loot.json`
 - `data/guildConfig.json` — per-server settings from `/config`
 
-Active party listings themselves are **not** persisted — they're meant to
-be short-lived for a single session, so a restart clears them (finished
-runs are safe either way, since Finish already moves everything into a
-saved loot record before the party listing is cleared).
+Files that change often are written in batches, atomically and without
+indentation, so they stay small and a crash can't leave a half-written file.
+Old loot records are archived automatically (finished + paid after 7 days,
+anything after 60 days). Change this with `LOOT_KEEP_DAYS_DONE` and
+`LOOT_KEEP_DAYS_MAX` in `.env`. Archived loot threads stop responding to their
+buttons.
 
 ## Setup
 
@@ -126,6 +157,7 @@ cp .env.example .env
 Fill in `.env`:
 - `DISCORD_TOKEN` — the bot token from step 1
 - `CLIENT_ID` — your application's **Application ID** (General Information tab)
+- `OWNER_ID` — your own Discord user ID (Developer Mode → right-click your name → Copy User ID). Needed for `/owner` and `/job`
 - `GUILD_ID` — (optional but recommended while testing) your Discord server's ID, so commands register instantly instead of taking up to an hour. Right-click your server icon → Copy Server ID (needs Developer Mode on in Discord settings). Leave blank to register commands globally across every server the bot is in.
 
 ### 3. Install & run

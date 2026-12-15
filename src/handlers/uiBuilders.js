@@ -1,44 +1,15 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
-const { ROLE_LABELS, isFull, getAllMemberIds } = require("./partyManager");
+const { isFull, getAllMemberIds } = require("./partyManager");
+const { getRoleCode, getRoleEmoji } = require("./jobManager");
 const { t } = require("../i18n");
 
-const ROLE_BUTTON_CODES = {
-  tank: "Tank",
-  healer: "Healer",
-  swordmaster: "SM",
-  mercenary: "MC",
-  sorceress: "SC",
-  acrobat: "SB",
-  flexible: "FLX",
-  member: "Join",
-};
-
-const ROLE_EMOJIS = {
-  tank: "🛡️",
-  healer: "💉",
-  swordmaster: "⚔️",
-  mercenary: "🔨",
-  sorceress: "🔥",
-  acrobat: "🏹",
-  flexible: "🎯",
-  member: "🙋",
-};
-
-function getRoleButtonCode(roleKey) {
-  return ROLE_BUTTON_CODES[roleKey] || roleKey.slice(0, 3).toUpperCase();
-}
-
-function roleEmoji(roleKey) {
-  return ROLE_EMOJIS[roleKey] || "🔹";
-}
-
-// Builds a roster-line code like "PL1", "FLX2" — the short prefix per
-// role, with a number suffix only when that role has more than one slot
-// (a single-slot role like Healer just shows "HL", not "HL1").
-function getSlotCode(roleKey, index, cap) {
+// Builds a roster-line code like "Tank", "FLX2" — the role's short code, with
+// a number suffix only when that role has more than one slot (a single-slot
+// role like Healer just shows "Healer", not "Healer1").
+function getSlotCode(roleKey, index, cap, guildId) {
   // Public/voice parties have no roles — slots are just numbered 1..N.
   if (roleKey === "member") return String(index + 1);
-  const prefix = getRoleButtonCode(roleKey);
+  const prefix = getRoleCode(guildId, roleKey);
   return cap > 1 ? `${prefix}${index + 1}` : prefix;
 }
 
@@ -78,7 +49,7 @@ function buildPartyEmbed(party, guildId) {
   const rosterEntries = [];
   for (const [roleKey, role] of Object.entries(party.roles)) {
     for (let i = 0; i < role.cap; i++) {
-      const code = getSlotCode(roleKey, i, role.cap);
+      const code = getSlotCode(roleKey, i, role.cap, guildId);
       const member = role.members[i];
       const value = member
         ? `${member.subclass ? `${member.subclass} ` : ""}<@${member.userId}>`
@@ -108,8 +79,8 @@ function buildPartyButtons(party, guildId) {
     row.addComponents(
       new ButtonBuilder()
         .setCustomId(`party:join:${roleKey}`)
-        .setLabel(getRoleButtonCode(roleKey))
-        .setEmoji(roleEmoji(roleKey))
+        .setLabel(getRoleCode(guildId, roleKey))
+        .setEmoji(getRoleEmoji(guildId, roleKey))
         .setStyle(full ? ButtonStyle.Secondary : ButtonStyle.Primary)
         .setDisabled(full)
     );

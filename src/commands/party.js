@@ -1,12 +1,15 @@
-const { SlashCommandBuilder, MessageFlags } = require("discord.js");
+const { SlashCommandBuilder, MessageFlags, PermissionFlagsBits } = require("discord.js");
 const {
   createParty,
   getAllParties,
   rekeyParty,
   joinRole,
+  restoreParty,
   FACTORY_DEFAULT_ROLE_CAPS,
   PUBLIC_MAX_SLOTS,
 } = require("../handlers/partyManager");
+const { listBackups, getBackup, removeBackup } = require("../handlers/partyBackupManager");
+const { getRole, getRoles, findRole, MAX_ROLES_PER_PARTY } = require("../handlers/jobManager");
 const { buildPartyEmbed, buildPartyButtons } = require("../handlers/uiBuilders");
 const { getDefaultPartyComp } = require("../handlers/guildConfigManager");
 const { t } = require("../i18n");
@@ -23,6 +26,7 @@ async function postParty(interaction, { activity, time, note, nestType = null, r
   const party = createParty({
     messageId: reply.id,
     channelId: interaction.channelId,
+    guildId: interaction.guildId,
     leaderId: interaction.user.id,
     activity,
     time,
@@ -44,6 +48,55 @@ async function postParty(interaction, { activity, time, note, nestType = null, r
   return party;
 }
 
+// Dedicated slash options for the original roles -> their role keys.
+const OPTION_TO_ROLE_KEY = {
+  paladins: "tank",
+  healers: "healer",
+  swordmasters: "swordmaster",
+  mercenaries: "mercenary",
+  sorceresses: "sorceress",
+  acrobats: "acrobat",
+  flexible: "flexible",
+};
+
+// "5m" / "3h" / "2d" — used in the /party restore suggestions.
+function shortAgo(ms) {
+  const minutes = Math.max(1, Math.round(ms / 60000));
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours}h`;
+  return `${Math.round(hours / 24)}d`;
+}
+
+// /party restore — brings a disbanded/finished party back with its roster.
+async function restoreFromBackup(interaction) {
+  const guildId = interaction.guildId;
+  const backup = getBackup(interaction.options.getString("party"));
+  if (!backup || backup.guildId !== guildId) {
+    return interaction.reply({ content: t(guildId, "party.restore.notFound"), flags: MessageFlags.Ephemeral });
+  }
+
+  const isOriginalLeader = backup.party.leaderId === interaction.user.id;
+  const isAdmin = interaction.member?.permissions?.has(PermissionFlagsBits.Administrator) ?? false;
+  if (!isOriginalLeader && !isAdmin) {
+    return interaction.reply({ content: t(guildId, "party.restore.denied"), flags: MessageFlags.Ephemeral });
+  }
+
+  const reply = await interaction.reply({ content: t(guildId, "party.restore.restoring"), fetchReply: true });
+  const party = restoreParty(backup.party, {
+    messageId: reply.id,
+    channelId: interaction.channelId,
+    guildId,
+  });
+  removeBackup(backup.backupId);
+
+  await interaction.editReply({
+    content: null,
+    embeds: [buildPartyEmbed(party, guildId)],
+    components: buildPartyButtons(party, guildId),
+  });
+}
+
 // /party create standard — the original role-based party.
 async function createStandard(interaction) {
   const activity = interaction.options.getString("activity").trim();
@@ -51,31 +104,60 @@ async function createStandard(interaction) {
   const note = interaction.options.getString("note");
   const nestType = interaction.options.getString("nest_type");
 
+  const guildId = interaction.guildId;
+  const reply = (key, vars) =>
+    interaction.reply({ content: t(guildId, key, vars), flags: MessageFlags.Ephemeral });
+
   // If the admin typed ANY role option, treat this as a fully custom
   // composition for this one party — every role not explicitly typed
   // is treated as 0, not "use the server default." Otherwise (nothing
   // typed at all), fall back to this server's configured default, or
   // the bot's built-in default if the server hasn't set one.
-  const typedRoleCaps = {
-    tank: interaction.options.getInteger("paladins"),
-    healer: interaction.options.getInteger("healers"),
-    swordmaster: interaction.options.getInteger("swordmasters"),
-    mercenary: interaction.options.getInteger("mercenaries"),
-    sorceress: interaction.options.getInteger("sorceresses"),
-    acrobat: interaction.options.getInteger("acrobats"),
-    flexible: interaction.options.getInteger("flexible"),
-  };
-  const anyRoleTyped = Object.values(typedRoleCaps).some((v) => v !== null);
+  const typed = {};
+  for (const [optionName, roleKey] of Object.entries(OPTION_TO_ROLE_KEY)) {
+    const value = interaction.options.getInteger(optionName);
+    if (value !== null) typed[roleKey] = value;
+  }
 
-  const roleCaps = anyRoleTyped
-    ? Object.fromEntries(Object.entries(typedRoleCaps).map(([k, v]) => [k, v ?? 0]))
-    : getDefaultPartyComp(interaction.guildId) ?? FACTORY_DEFAULT_ROLE_CAPS;
+  // `extra` covers roles that have no dedicated option, e.g. ones added with
+  // /job add-role: "Archer:1, Healer:2".
+  const extra = interaction.options.getString("extra");
+  if (extra) {
+    for (const rawPart of extra.split(/[,;\n]/)) {
+      const part = rawPart.trim();
+      if (!part) continue;
+      const match = part.match(/^(.+?)\s*[:=]\s*(\d+)$/) ?? part.match(/^(.+?)\s+(\d+)$/);
+      if (!match) return reply("party.create.badExtra", { part });
+      const role = findRole(guildId, match[1]);
+      if (!role) {
+        const roles = getRoles(guildId).map((r) => r.name).join(", ");
+        return reply("party.create.unknownRole", { name: match[1].trim(), roles });
+      }
+      typed[role.key] = Number(match[2]);
+    }
+  }
 
-  if (Object.values(roleCaps).every((c) => c === 0)) {
-    return interaction.reply({
-      content: t(interaction.guildId, "party.create.needsRole"),
-      flags: MessageFlags.Ephemeral,
-    });
+  // A role typed via its own option may have been removed from this server.
+  for (const roleKey of Object.keys(typed)) {
+    if (!getRole(guildId, roleKey)) {
+      const roles = getRoles(guildId).map((r) => r.name).join(", ");
+      return reply("party.create.unknownRole", { name: roleKey, roles });
+    }
+  }
+
+  const roleCaps =
+    Object.keys(typed).length > 0
+      ? typed
+      : Object.fromEntries(
+          Object.entries(getDefaultPartyComp(guildId) ?? FACTORY_DEFAULT_ROLE_CAPS).filter(([roleKey]) =>
+            getRole(guildId, roleKey)
+          )
+        );
+
+  const activeRoles = Object.values(roleCaps).filter((c) => c > 0).length;
+  if (activeRoles === 0) return reply("party.create.needsRole");
+  if (activeRoles > MAX_ROLES_PER_PARTY) {
+    return reply("party.create.tooManyRoles", { max: String(MAX_ROLES_PER_PARTY), count: String(activeRoles) });
   }
 
   await postParty(interaction, { activity, time, note, nestType, roleCaps, type: "standard" });
@@ -168,6 +250,9 @@ module.exports = {
             .addIntegerOption((opt) => opt.setName("sorceresses").setDescription("Sorceress slots (defaults to server config)").setMinValue(0))
             .addIntegerOption((opt) => opt.setName("acrobats").setDescription("Acrobat slots (defaults to server config)").setMinValue(0))
             .addIntegerOption((opt) => opt.setName("flexible").setDescription("Flexible slots (defaults to server config)").setMinValue(0))
+            .addStringOption((opt) =>
+              opt.setName("extra").setDescription("Other roles from /job list, e.g. 'Archer:1, Healer:2'")
+            )
         )
         .addSubcommand((sub) =>
           sub
@@ -208,7 +293,39 @@ module.exports = {
         .setName("recall")
         .setDescription("Repost a party listing at the bottom of the channel")
         .addStringOption((opt) => opt.setName("activity").setDescription("Which party (matches by name)"))
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName("restore")
+        .setDescription("Bring back a disbanded or finished party, roster included")
+        .addStringOption((opt) =>
+          opt.setName("party").setDescription("Which backed-up party").setRequired(true).setAutocomplete(true)
+        )
     ),
+
+  async autocomplete(interaction) {
+    const focused = interaction.options.getFocused(true);
+    if (focused.name !== "party" || !interaction.guildId) return interaction.respond([]);
+
+    const guildId = interaction.guildId;
+    const query = focused.value.toLowerCase();
+    const choices = listBackups(guildId)
+      .filter((b) => b.party.activity.toLowerCase().includes(query))
+      .slice(0, 25)
+      .map((b) => {
+        const total = Object.values(b.party.roles).reduce((sum, r) => sum + r.cap, 0);
+        const joined = Object.values(b.party.roles).reduce((sum, r) => sum + r.members.length, 0);
+        const name = t(guildId, "party.restore.option", {
+          activity: b.party.activity,
+          joined: String(joined),
+          total: String(total),
+          reason: t(guildId, b.reason === "finish" ? "party.restore.reasonFinish" : "party.restore.reasonDisband"),
+          ago: shortAgo(Date.now() - b.at),
+        });
+        return { name: name.slice(0, 100), value: b.backupId };
+      });
+    await interaction.respond(choices);
+  },
 
   async execute(interaction) {
     const group = interaction.options.getSubcommandGroup(false);
@@ -220,6 +337,8 @@ module.exports = {
       if (sub === "voice") return createVoice(interaction);
       return;
     }
+
+    if (sub === "restore") return restoreFromBackup(interaction);
 
     if (sub === "list") {
       const active = getAllParties().filter((p) => p.channelId === interaction.channelId);

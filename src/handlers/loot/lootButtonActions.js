@@ -1,6 +1,17 @@
-const { MessageFlags, StringSelectMenuBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require("discord.js");
+const {
+  MessageFlags,
+  StringSelectMenuBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  PermissionFlagsBits,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+} = require("discord.js");
 const { getLoot, deleteLoot } = require("../lootManager");
 const { isLootHolder, allItemsSold } = require("./lootUiBuilders");
+const { loadForManage } = require("./lootEditActions");
 const { t } = require("../../i18n");
 
 async function handleSoldBtn(interaction, parts) {
@@ -307,32 +318,41 @@ async function notifyAllPaid(channel, record, guildId) {
   return sendToAllMembers(channel, record, guildId, "loot.allPaid.notice");
 }
 
-// "Done" button on the payout message: pings every member that their payout
-// has been sent. Loot holder only (same rule as Mark paid).
-// customId: party:donebtn:<recapMessageId>
-async function handleDoneBtn(interaction, parts) {
+// "Ping" button on the payout message: opens a modal so the loot holder /
+// party leader / an admin can write their own message, which is then sent to
+// the thread with every member mentioned (see handlePayoutPingModal in
+// lootModalActions.js). The "all paid" message still goes out by itself.
+// customId: party:payoutpingbtn:<recapMessageId>   (old "party:donebtn:" buttons
+// on existing payout messages are routed here too)
+async function handlePayoutPingBtn(interaction, parts) {
   const recapMessageId = parts[2];
-  const record = getLoot(recapMessageId);
-  if (!record) {
-    return interaction.reply({ content: t(interaction.guildId, "loot.gaji.recordGone"), flags: MessageFlags.Ephemeral });
-  }
-  if (!isLootHolder(interaction, record)) {
-    return interaction.reply({
-      content: t(interaction.guildId, "loot.gaji.notHolder", { lootHolder: record.lootHolder }),
-      flags: MessageFlags.Ephemeral,
-    });
-  }
+  const record = await loadForManage(interaction, recapMessageId);
+  if (!record) return;
+
   if (!record.roster || record.roster.length === 0) {
     return interaction.reply({ content: t(interaction.guildId, "loot.payout.noRoster"), flags: MessageFlags.Ephemeral });
   }
 
-  await sendToAllMembers(interaction.channel, record, interaction.guildId, "loot.done.notice");
-  return interaction.reply({ content: t(interaction.guildId, "loot.done.confirm"), flags: MessageFlags.Ephemeral });
+  const modal = new ModalBuilder()
+    .setCustomId(`party:payoutpingmodal:${recapMessageId}`)
+    .setTitle(t(interaction.guildId, "loot.ping.modalTitle"));
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder()
+        .setCustomId("message")
+        .setLabel(t(interaction.guildId, "loot.ping.modalLabel"))
+        .setStyle(TextInputStyle.Paragraph)
+        .setPlaceholder(t(interaction.guildId, "loot.ping.modalPlaceholder"))
+        .setMaxLength(300)
+        .setRequired(true)
+    )
+  );
+  return interaction.showModal(modal);
 }
 
 module.exports = {
   notifyAllPaid,
-  handleDoneBtn,
+  handlePayoutPingBtn,
   handleSoldBtn,
   handleMarkPaidBtn,
   handleStampBtn,

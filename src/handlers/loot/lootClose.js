@@ -90,8 +90,7 @@ async function fireScheduledClose(client, recapMessageId) {
   await refreshPayoutIfExists(
     { channel: thread, guild: thread.guild, guildId: thread.guildId, client },
     recapMessageId,
-    updated,
-    { wait: true }
+    updated
   );
   await closeThreadNow(thread, thread.guildId, null);
 }
@@ -110,32 +109,9 @@ function scheduleClose(client, recapMessageId, threadId, minutes) {
   return closeAt;
 }
 
-// Safety net for phones/servers that suspend: setTimeout counts time on a
-// clock that can stand still while the device sleeps (Android/Termux), so a
-// 12-hour timer could fire hours late. Once a minute this compares the real
-// wall-clock time against every saved closeAt and fires whatever is overdue.
-// It never closes anything early and can't double-fire (fireScheduledClose
-// clears closeAt before doing anything else).
-const SWEEP_INTERVAL_MS = 60 * 1000;
-let sweepStarted = false;
-
-function startOverdueSweep(client) {
-  if (sweepStarted) return;
-  sweepStarted = true;
-  setInterval(() => {
-    const now = Date.now();
-    for (const [recapMessageId, record] of getAllLoot()) {
-      if (!record.closeAt || record.closeAt > now) continue;
-      clearTimer(recapMessageId);
-      fireScheduledClose(client, recapMessageId).catch((err) => console.error("Auto-close failed:", err));
-    }
-  }, SWEEP_INTERVAL_MS);
-}
-
 // Called once at startup: re-arms timers that were pending before a restart.
 // Ones already overdue fire right away.
 function restoreCloseTimers(client) {
-  startOverdueSweep(client);
   for (const [recapMessageId, record] of getAllLoot()) {
     if (!record.closeAt) continue;
     clearTimer(recapMessageId);
@@ -170,18 +146,14 @@ async function handleCloseThreadBtn(interaction, parts) {
   if (record.closeAt) {
     clearTimer(recapMessageId);
     const updated = setCloseSchedule(recapMessageId, null, null);
-    refreshPayoutIfExists(interaction, recapMessageId, updated);
-    // Answer first (3-second limit); the public notice can follow.
-    await interaction.reply({ content: t(guildId, "loot.close.timerCancelled"), flags: MessageFlags.Ephemeral });
-    if (interaction.channel) {
-      await interaction.channel
-        .send({
-          content: t(guildId, "loot.close.timerCancelledNotice", { userId: interaction.user.id }),
-          allowedMentions: { parse: [] },
-        })
-        .catch(() => {});
-    }
-    return;
+    await refreshPayoutIfExists(interaction, recapMessageId, updated);
+    await interaction.channel
+      ?.send({
+        content: t(guildId, "loot.close.timerCancelledNotice", { userId: interaction.user.id }),
+        allowedMentions: { parse: [] },
+      })
+      .catch(() => {});
+    return interaction.reply({ content: t(guildId, "loot.close.timerCancelled"), flags: MessageFlags.Ephemeral });
   }
 
   let content = t(guildId, "loot.close.prompt");
@@ -262,7 +234,7 @@ async function handleCloseDurationSelect(interaction, parts) {
   }
 
   const minutes = Number(choice);
-  const closeAt = applySchedule(interaction, recapMessageId, thread, minutes);
+  const closeAt = await applySchedule(interaction, recapMessageId, thread, minutes);
   return interaction.update({
     content: t(guildId, "loot.close.scheduled", { ts: toDiscordTs(closeAt) }),
     components: [],
@@ -291,7 +263,7 @@ async function handleCloseDurationModal(interaction, parts) {
     });
   }
 
-  const closeAt = applySchedule(interaction, recapMessageId, thread, minutes);
+  const closeAt = await applySchedule(interaction, recapMessageId, thread, minutes);
   return interaction.reply({
     content: t(guildId, "loot.close.scheduled", { ts: toDiscordTs(closeAt) }),
     flags: MessageFlags.Ephemeral,
@@ -299,13 +271,11 @@ async function handleCloseDurationModal(interaction, parts) {
 }
 
 // Arms the timer, flips the payout button to OPEN THREAD and tells the thread.
-function applySchedule(interaction, recapMessageId, thread, minutes) {
+async function applySchedule(interaction, recapMessageId, thread, minutes) {
   const guildId = interaction.guildId;
   const closeAt = scheduleClose(interaction.client, recapMessageId, thread.id, minutes);
-  // Both of these are Discord calls the caller must not wait for: it still
-  // has to answer the interaction within 3 seconds.
-  refreshPayoutIfExists(interaction, recapMessageId, getLoot(recapMessageId));
-  thread
+  await refreshPayoutIfExists(interaction, recapMessageId, getLoot(recapMessageId));
+  await thread
     .send({
       content: t(guildId, "loot.close.scheduledNotice", { userId: interaction.user.id, ts: toDiscordTs(closeAt) }),
       allowedMentions: { parse: [] },

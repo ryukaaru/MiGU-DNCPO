@@ -1,6 +1,5 @@
 const { StringSelectMenuBuilder, ActionRowBuilder, MessageFlags } = require("discord.js");
-const { ROLE_LABELS } = require("../partyManager");
-const { getSubclasses } = require("../roleClasses");
+const { getRoleLabel, getSubclasses } = require("../jobManager");
 const { t } = require("../../i18n");
 
 // Splits an array into chunks of at most `size` items — used so a class
@@ -16,7 +15,7 @@ function chunkArray(arr, size) {
 // (StringSelectMenu) instead of a row of buttons. Used when a player joins
 // a role directly (party:join) that has subclasses defined.
 function buildSubclassPrompt(messageId, roleKey, guildId) {
-  const subclasses = getSubclasses(roleKey);
+  const subclasses = getSubclasses(guildId, roleKey);
   const chunks = chunkArray(subclasses, 25); // Discord's hard cap per select menu
 
   const rows = chunks.map((chunk, i) => {
@@ -25,14 +24,14 @@ function buildSubclassPrompt(messageId, roleKey, guildId) {
       .setPlaceholder(
         chunks.length > 1
           ? t(guildId, "party.classPicker.placeholderMulti", { page: i + 1, total: chunks.length })
-          : t(guildId, "party.classPicker.placeholderSingle", { role: ROLE_LABELS[roleKey] })
+          : t(guildId, "party.classPicker.placeholderSingle", { role: getRoleLabel(guildId, roleKey) })
       )
       .addOptions(chunk.map((subclass) => ({ label: subclass, value: subclass })));
     return new ActionRowBuilder().addComponents(menu);
   });
 
   return {
-    content: t(guildId, "party.classPicker.prompt", { role: ROLE_LABELS[roleKey] }),
+    content: t(guildId, "party.classPicker.prompt", { role: getRoleLabel(guildId, roleKey) }),
     components: rows,
     flags: MessageFlags.Ephemeral,
   };

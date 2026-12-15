@@ -1,9 +1,10 @@
 require("dotenv").config();
-const { Client, GatewayIntentBits, Collection, MessageFlags } = require("discord.js");
+const { Client, GatewayIntentBits, Collection, MessageFlags, ActivityType } = require("discord.js");
 const fs = require("fs");
 const path = require("path");
 const { handleButton, handleSelectMenu, handleModalSubmit } = require("./handlers/buttonHandler");
 const { restoreCloseTimers } = require("./handlers/loot/lootClose");
+const { pruneOldLoot } = require("./handlers/lootManager");
 const { t } = require("./i18n");
 
 const client = new Client({
@@ -20,8 +21,21 @@ for (const file of fs.readdirSync(commandsPath).filter((f) => f.endsWith(".js"))
 
 client.once("ready", () => {
   console.log(`✅ Logged in as ${client.user.tag}`);
+  // Status shown under the bot's name: "Playing Dragon Nest Classic Command ..."
+  client.user.setPresence({
+    status: "online",
+    activities: [{ name: "Dragon Nest Classic Command | use / for all list command", type: ActivityType.Playing }],
+  });
   // Re-arm any thread auto-close timers that were pending before a restart.
   restoreCloseTimers(client);
+
+  // Keep data/loot.json small: archive old loot records now and every 6 hours.
+  const prune = () => {
+    const count = pruneOldLoot();
+    if (count > 0) console.log(`🧹 Archived ${count} old loot record(s) to data/loot-archive.jsonl`);
+  };
+  prune();
+  setInterval(prune, 6 * 60 * 60 * 1000).unref();
 });
 
 client.on("interactionCreate", async (interaction) => {
