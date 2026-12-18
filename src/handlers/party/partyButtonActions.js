@@ -9,6 +9,8 @@ const {
 const { getParty, disbandParty, isMember, getAllMemberIds } = require("../partyManager");
 const { getRoleLabel } = require("../jobManager");
 const { isLeaderOrAdmin } = require("../shared/permissions");
+const { getTimezone } = require("../guildConfigManager");
+const { dateInputValue, hourInputValue } = require("../shared/timeUtil");
 const { t } = require("../../i18n");
 
 // Opens a modal for composing a party-wide ping message. Usable by any
@@ -205,6 +207,27 @@ async function handleEdit(interaction, party) {
     .setMaxLength(100)
     .setRequired(true);
 
+  // Real start time (drives the auto reminders): date + hour in the server's
+  // time zone. The free-text time below is only for parties without one.
+  const tz = getTimezone(interaction.guildId);
+  const dateInput = new TextInputBuilder()
+    .setCustomId("date")
+    .setLabel(t(interaction.guildId, "party.edit.dateLabel"))
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder(t(interaction.guildId, "party.edit.datePlaceholder"))
+    .setValue(party.startAt ? dateInputValue(party.startAt, tz) : "")
+    .setMaxLength(20)
+    .setRequired(false);
+
+  const hourInput = new TextInputBuilder()
+    .setCustomId("hour")
+    .setLabel(t(interaction.guildId, "party.edit.hourLabel"))
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder(t(interaction.guildId, "party.edit.hourPlaceholder"))
+    .setValue(party.startAt ? hourInputValue(party.startAt, tz) : "")
+    .setMaxLength(10)
+    .setRequired(false);
+
   const timeInput = new TextInputBuilder()
     .setCustomId("time")
     .setLabel(t(interaction.guildId, "party.edit.timeLabel"))
@@ -216,6 +239,8 @@ async function handleEdit(interaction, party) {
 
   modal.addComponents(
     new ActionRowBuilder().addComponents(activityInput),
+    new ActionRowBuilder().addComponents(dateInput),
+    new ActionRowBuilder().addComponents(hourInput),
     new ActionRowBuilder().addComponents(timeInput)
   );
 

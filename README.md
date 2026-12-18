@@ -9,7 +9,7 @@ no typing required to sign up.
 
 ### Party organizing
 - `/party create standard` — post a role-based party listing with activity
-  name, time, note, Nest type, and how many of each role you need. Any role
+  name, date and hour, note, Nest type, and how many of each role you need. Any role
   left blank uses this server's default composition (see `/config` below).
   *(This used to be plain `/party create`.)*
 - `/party create public` — a public party: just a **name** (plus optional
@@ -22,6 +22,19 @@ no typing required to sign up.
   snapshot taken when you run the command; anyone else can still press
   **Join** while slots remain. If more people are in the channel than
   slots, the extras are listed privately to you.
+- **Start time & auto reminders** — all three `/party create` commands take
+  `date` (`20/12`, `20/12/2026`, `tomorrow`/`besok`) and `hour` (`20:00`, `8pm`),
+  read in the server's time zone (`/config timezone`, default WIB). The party
+  shows the time as a Discord timestamp, so every member sees it in their own
+  local time plus "in 2 hours". The leader gets a private panel to choose when
+  the bot pings the party: any mix of **1 day, 12 hours, 2 hours, 30 minutes,
+  5 minutes** before the start, **Custom…** (`45m`, `3h`, `1d 12h`) or **Turn
+  off** (one single reminder is fine too). The default is 30m and 5m, changeable
+  with `/config default-reminders`. Reminders ping the leader and joined members
+  in the party's channel; the 🔔 **Reminders** button on the party changes them
+  later, and ✏️ **Edit** changes date/hour. A `time` typed as free text still
+  works, it just has no reminders. If the bot was offline, the next check
+  (every 30 seconds) sends the closest missed reminder instead of losing it
 - Click-to-join buttons for every role: **Paladin, Healer, Swordmaster,
   Mercenary, Sorceress, Acrobat, Flexible (DPS)**. Clicking a different
   role moves you there.
@@ -51,7 +64,11 @@ Clicking **Finish** (leader or admin only) walks through:
    keep it open for another run
 
 Inside the loot thread, the recap embed has its own buttons:
-- **SOLD** — mark an item sold and log the price
+- **SOLD** — mark an item sold and log the price. Prices keep their silver
+  (1 gold = 100 silver) and can be typed as `1000,52`, `1000.52`, `1.000,52`,
+  `1000g 52s` or `1000 gold 52 silver`; `500k`, `1.2m`, `750rb` and `2jt` still
+  work. A price the bot can't read is flagged as approximate in the summary.
+  Each member's share is rounded down to the silver
 - **STAMP** — record a member's STAMP count
 - **Stamp Price** — change the gold value of one STAMP (default 3);
   Total Gold Stamp and Payout are recalculated
@@ -81,15 +98,30 @@ party leader, or a server admin.
   have a character of that class (with their in-game names)
 - `/character remove` — remove a character you registered
 
+### First-time setup
+When the bot joins a server, the server owner gets a DM pointing to `/setup`
+(if their DMs are closed, one short line is posted in the system channel).
+`/setup` is a private wizard only server admins can open: welcome → language →
+time zone → default party → salary channel → jobs info → quick start → summary.
+Every choice is saved immediately, so it can be left half-way or run again.
+
 ### Per-server configuration
 `/config` (admin-only):
 - `set-loot-channel` / `clear-loot-channel` — choose a specific channel
-  (text or forum) where Finish always creates its loot thread, instead of
-  wherever the party happened to be posted
-- `set-default-party` / `clear-default-party` — set this server's own
-  default party composition. Leave any role blank when setting it and that
-  role falls back to the bot's built-in default (1 of each core role,
-  2 Flexible — 8 total)
+  (text or forum) where Finish creates its loot thread, instead of wherever
+  the party happened to be posted. Add `user:<person>` to give one person their
+  **own** salary channel: loot threads of parties where they are the loot
+  holder go there (person → server default → the party's channel). Handy for
+  servers with one salary channel per person
+- `set-default-party` — opens a private panel listing this server's current
+  roles (including ones added with `/job`): pick a role, then ➖ / ➕ its
+  default slots. Changes save instantly. `clear-default-party` goes back to
+  the built-in default (1 of each core role, 2 Flexible — 8 total)
+- `timezone` — the zone used to read party dates and hours (`WIB`, `WITA`,
+  `WIT`, `SGT`, `UTC` or a name like `Asia/Jakarta`)
+- `default-reminders` — when new parties remind their members (`1d, 2h, 30m,
+  5m`); leave empty to go back to 30m and 5m
+- `language` — English or Indonesian
 - `view` — see the server's current settings
 
 ### Jobs (roles & classes)
@@ -127,13 +159,13 @@ you run it in. Only the party's original leader or an admin can restore it.
 Everything that should survive a bot restart is saved to JSON files in a
 `data/` folder, created automatically the first time it's needed:
 - `data/characters.json` — registered characters
-- `data/parties.json` — active party listings
+- `data/parties.json` — active party listings (start time and reminder progress included)
 - `data/party-backups.json` — disbanded/finished parties (for `/party restore`)
 - `data/jobs.json` — per-server role/class changes from `/job`
 - `data/jobAccess.json` — servers the owner has unlocked `/job` for
 - `data/loot.json` — loot recap records (items, roster, sold/STAMP status)
 - `data/loot-archive.jsonl` — old loot records moved out of `loot.json`
-- `data/guildConfig.json` — per-server settings from `/config`
+- `data/guildConfig.json` — per-server settings from `/config` and `/setup` (time zone, reminders, loot channels, ...)
 
 Files that change often are written in batches, atomically and without
 indentation, so they stay small and a crash can't leave a half-written file.
@@ -171,7 +203,7 @@ If it worked, you'll see `✅ Logged in as YourBot#1234` in the console.
 ## Usage
 
 ```
-/party create standard activity: Molten Core Raid paladins: 2 healers: 2 flexible: 5 time: Tonight 8pm EST note: Min item level 400
+/party create standard activity: Molten Core Raid paladins: 2 healers: 2 flexible: 5 date: 20/12 hour: 20:00 note: Min item level 400
 /party create public name: Farming santai slots: 8
 /party create voice
 ```

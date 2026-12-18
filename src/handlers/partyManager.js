@@ -7,6 +7,7 @@
 const { createStore } = require("./shared/jsonStore");
 const { FACTORY_DEFAULT_ROLE_CAPS, getRoleLabel } = require("./jobManager");
 const { archiveParty } = require("./partyBackupManager");
+const { alreadyPastOffsets } = require("./shared/timeUtil");
 
 const store = createStore("parties.json");
 const parties = new Map(Object.entries(store.load() ?? {}));
@@ -22,7 +23,23 @@ const PUBLIC_MAX_SLOTS = 8;
 // omitted from party.roles, so it never shows up as a joinable slot.
 // type: "standard" (role-based), "public" (name only) or "voice" (public, filled
 // from a voice channel).
-function createParty({ messageId, channelId, guildId = null, leaderId, activity, time, note, nestType, roleCaps, type = "standard" }) {
+//
+// startAt: real start time (UTC ms) when the party was given a date + hour;
+// reminders: minutes before startAt at which the bot pings the members.
+function createParty({
+  messageId,
+  channelId,
+  guildId = null,
+  leaderId,
+  activity,
+  time,
+  note,
+  nestType,
+  roleCaps,
+  type = "standard",
+  startAt = null,
+  reminders = [],
+}) {
   const roles = {};
   for (const [roleKey, cap] of Object.entries(roleCaps)) {
     if (cap > 0) {
@@ -36,7 +53,12 @@ function createParty({ messageId, channelId, guildId = null, leaderId, activity,
     guildId,
     leaderId,
     activity,
-    time: time || null,
+    time: startAt ? null : time || null,
+    startAt: startAt || null,
+    reminders: startAt ? [...reminders] : [],
+    // Reminder offsets that are already done (or skipped because their moment
+    // had passed before the party was even created).
+    remindersSent: startAt ? alreadyPastOffsets(startAt, reminders) : [],
     note: note || null,
     nestType: nestType || null,
     roles,
@@ -116,6 +138,46 @@ function updateParty(messageId, { activity, time } = {}) {
   return party;
 }
 
+
+// Sets (or clears) the party's real start time. A new start time resets the
+// reminder bookkeeping: offsets already in the past are skipped, the rest
+// fire when their moment comes. startAt = null clears it (and `time` text,
+// if given, becomes the plain "when" line again).
+function setPartySchedule(messageId, { startAt = null, time = null } = {}) {
+  const party = parties.get(messageId);
+  if (!party) return null;
+  party.startAt = startAt || null;
+  party.time = startAt ? null : time || null;
+  if (!party.startAt) {
+    party.remindersSent = [];
+  } else {
+    party.remindersSent = alreadyPastOffsets(party.startAt, party.reminders ?? []);
+  }
+  persist();
+  return party;
+}
+
+// Replaces the reminder list (minutes before the start, any order).
+function setPartyReminders(messageId, minutes) {
+  const party = parties.get(messageId);
+  if (!party) return null;
+  party.reminders = [...minutes].sort((a, b) => b - a);
+  party.remindersSent = party.startAt ? alreadyPastOffsets(party.startAt, party.reminders) : [];
+  persist();
+  return party;
+}
+
+// Records that these reminder offsets were handled.
+function markRemindersSent(messageId, offsets) {
+  const party = parties.get(messageId);
+  if (!party) return null;
+  const sent = new Set(party.remindersSent ?? []);
+  for (const o of offsets) sent.add(o);
+  party.remindersSent = [...sent];
+  persist();
+  return party;
+}
+
 // Returns "full" if the role is already at capacity, "joined" if the
 // join succeeded. If the user is already in a different role, they're
 // moved (removed from the old one first) rather than duplicated.
@@ -179,6 +241,9 @@ module.exports = {
   restoreParty,
   rekeyParty,
   updateParty,
+  setPartySchedule,
+  setPartyReminders,
+  markRemindersSent,
   joinRole,
   removeMember,
   isFull,

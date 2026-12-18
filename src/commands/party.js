@@ -11,13 +11,40 @@ const {
 const { listBackups, getBackup, removeBackup } = require("../handlers/partyBackupManager");
 const { getRole, getRoles, findRole, MAX_ROLES_PER_PARTY } = require("../handlers/jobManager");
 const { buildPartyEmbed, buildPartyButtons } = require("../handlers/uiBuilders");
-const { getDefaultPartyComp } = require("../handlers/guildConfigManager");
+const { getDefaultPartyComp, getTimezone, getDefaultReminders } = require("../handlers/guildConfigManager");
+const { resolveStart, displayTime, SCHEDULE_ERROR_KEYS } = require("../handlers/shared/timeUtil");
+const { buildReminderPanel } = require("../handlers/party/partyReminders");
 const { t } = require("../i18n");
+
+// Reads the `date` and `hour` options (typed in this server's time zone) into
+// a start timestamp. Returns { startAt } — null when neither was typed — or
+// replies with what's wrong and returns null.
+async function readSchedule(interaction) {
+  const guildId = interaction.guildId;
+  const tz = getTimezone(guildId);
+  const dateRaw = interaction.options.getString("date");
+  const hourRaw = interaction.options.getString("hour");
+  const result = resolveStart({ dateRaw, hourRaw, tz });
+  if (!result.ok) {
+    await interaction.reply({
+      content: t(guildId, SCHEDULE_ERROR_KEYS[result.error], {
+        raw: result.error === "badDate" ? dateRaw : hourRaw,
+        tz,
+      }),
+      flags: MessageFlags.Ephemeral,
+    });
+    return null;
+  }
+  return { startAt: result.startAt };
+}
 
 // Replies with a placeholder first (to get a message ID to key the party
 // on), creates the party, optionally seats members, then swaps the
 // placeholder for the real embed + buttons.
-async function postParty(interaction, { activity, time, note, nestType = null, roleCaps, type, memberIds = [] }) {
+async function postParty(
+  interaction,
+  { activity, time, note, nestType = null, roleCaps, type, memberIds = [], startAt = null }
+) {
   const reply = await interaction.reply({
     content: t(interaction.guildId, "party.create.creating"),
     fetchReply: true,
@@ -34,6 +61,8 @@ async function postParty(interaction, { activity, time, note, nestType = null, r
     nestType,
     roleCaps,
     type,
+    startAt,
+    reminders: startAt ? getDefaultReminders(interaction.guildId) : [],
   });
 
   for (const userId of memberIds) {
@@ -45,6 +74,16 @@ async function postParty(interaction, { activity, time, note, nestType = null, r
     embeds: [buildPartyEmbed(party, interaction.guildId)],
     components: buildPartyButtons(party, interaction.guildId),
   });
+
+  // A party with a real start time: show the leader a private panel to pick
+  // (or change) when the bot reminds the party. It also shows how their date
+  // and hour were read, so a wrong time zone is noticed right away.
+  if (startAt) {
+    await interaction.followUp({
+      ...buildReminderPanel(party, interaction.guildId),
+      flags: MessageFlags.Ephemeral,
+    });
+  }
   return party;
 }
 
@@ -160,7 +199,10 @@ async function createStandard(interaction) {
     return reply("party.create.tooManyRoles", { max: String(MAX_ROLES_PER_PARTY), count: String(activeRoles) });
   }
 
-  await postParty(interaction, { activity, time, note, nestType, roleCaps, type: "standard" });
+  const schedule = await readSchedule(interaction);
+  if (!schedule) return;
+
+  await postParty(interaction, { activity, time, note, nestType, roleCaps, type: "standard", startAt: schedule.startAt });
 }
 
 // /party create public — name only, no roles/classes. One plain "Join"
@@ -171,6 +213,9 @@ async function createPublic(interaction) {
   const note = interaction.options.getString("note");
   const slots = interaction.options.getInteger("slots") ?? PUBLIC_MAX_SLOTS;
 
+  const schedule = await readSchedule(interaction);
+  if (!schedule) return;
+
   await postParty(interaction, {
     activity,
     time,
@@ -178,6 +223,7 @@ async function createPublic(interaction) {
     roleCaps: { member: slots },
     type: "public",
     memberIds: [interaction.user.id],
+    startAt: schedule.startAt,
   });
 }
 
@@ -204,6 +250,9 @@ async function createVoice(interaction) {
   const memberIds = ordered.slice(0, slots);
   const skipped = ordered.slice(slots);
 
+  const schedule = await readSchedule(interaction);
+  if (!schedule) return;
+
   await postParty(interaction, {
     activity,
     time,
@@ -211,6 +260,7 @@ async function createVoice(interaction) {
     roleCaps: { member: slots },
     type: "voice",
     memberIds,
+    startAt: schedule.startAt,
   });
 
   if (skipped.length > 0) {
@@ -238,7 +288,15 @@ module.exports = {
             .setName("standard")
             .setDescription("Role-based party (Paladin, Healer, SM, ...)")
             .addStringOption((opt) => opt.setName("activity").setDescription("What you're running").setRequired(true))
-            .addStringOption((opt) => opt.setName("time").setDescription("When it's happening, e.g. '8 PM server time'"))
+            .addStringOption((opt) =>
+              opt.setName("date").setDescription("Date, e.g. 20/12, 20/12/2026 or tomorrow (turns on auto reminders)")
+            )
+            .addStringOption((opt) =>
+              opt.setName("hour").setDescription("Hour in the server's time zone, e.g. 20:00 or 8pm")
+            )
+            .addStringOption((opt) =>
+              opt.setName("time").setDescription("Free-text time instead of date + hour (no auto reminders)")
+            )
             .addStringOption((opt) => opt.setName("note").setDescription("Any extra info, e.g. min item level"))
             .addStringOption((opt) =>
               opt.setName("nest_type").setDescription("Nest type, e.g. 'Elite' or 'Hard Mode'")
@@ -259,7 +317,15 @@ module.exports = {
             .setName("public")
             .setDescription("Public party — just a name, no classes or roles")
             .addStringOption((opt) => opt.setName("name").setDescription("Party name").setRequired(true).setMaxLength(100))
-            .addStringOption((opt) => opt.setName("time").setDescription("When it's happening, e.g. '8 PM server time'"))
+            .addStringOption((opt) =>
+              opt.setName("date").setDescription("Date, e.g. 20/12, 20/12/2026 or tomorrow (turns on auto reminders)")
+            )
+            .addStringOption((opt) =>
+              opt.setName("hour").setDescription("Hour in the server's time zone, e.g. 20:00 or 8pm")
+            )
+            .addStringOption((opt) =>
+              opt.setName("time").setDescription("Free-text time instead of date + hour (no auto reminders)")
+            )
             .addStringOption((opt) => opt.setName("note").setDescription("Any extra info"))
             .addIntegerOption((opt) =>
               opt
@@ -276,7 +342,15 @@ module.exports = {
             .addStringOption((opt) =>
               opt.setName("name").setDescription("Party name (defaults to the voice channel's name)").setMaxLength(100)
             )
-            .addStringOption((opt) => opt.setName("time").setDescription("When it's happening, e.g. '8 PM server time'"))
+            .addStringOption((opt) =>
+              opt.setName("date").setDescription("Date, e.g. 20/12, 20/12/2026 or tomorrow (turns on auto reminders)")
+            )
+            .addStringOption((opt) =>
+              opt.setName("hour").setDescription("Hour in the server's time zone, e.g. 20:00 or 8pm")
+            )
+            .addStringOption((opt) =>
+              opt.setName("time").setDescription("Free-text time instead of date + hour (no auto reminders)")
+            )
             .addStringOption((opt) => opt.setName("note").setDescription("Any extra info"))
             .addIntegerOption((opt) =>
               opt
@@ -351,7 +425,7 @@ module.exports = {
       const lines = active.map((p) =>
         t(interaction.guildId, "party.list.line", {
           activity: p.activity,
-          time: p.time ? ` — ${p.time}` : "",
+          time: displayTime(p) ? ` — ${displayTime(p)}` : "",
           leaderId: p.leaderId,
         })
       );

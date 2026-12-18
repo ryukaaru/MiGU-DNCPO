@@ -3,7 +3,7 @@ const { getParty, isMember, getAllMemberIds } = require("../partyManager");
 const { getSlotCode } = require("../uiBuilders");
 const { isLeaderOrAdmin } = require("../shared/permissions");
 const { createLoot } = require("../lootManager");
-const { getLootChannel } = require("../guildConfigManager");
+const { getLootChannelFor } = require("../guildConfigManager");
 const { buildLootRecapEmbed, buildLootButtons } = require("../loot/lootUiBuilders");
 const { t } = require("../../i18n");
 
@@ -106,12 +106,12 @@ async function handleFinishModalSubmit(interaction) {
   };
   const recapEmbed = buildLootRecapEmbed(lootRecord, interaction.guildId);
 
-  // If this server has registered a loot channel via /config
-  // set-loot-channel, threads get created there instead of the party's
-  // own channel. Falls back to the party's channel if unset or if that
-  // channel can't be fetched.
+  // Where the loot thread goes: the loot holder's own channel if this server
+  // linked one to them (/config set-loot-channel user:<person>), else the
+  // server's default loot channel (/config set-loot-channel). Falls back to the
+  // party's channel if none is set or if that channel can't be fetched.
   let threadChannel = interaction.channel;
-  const configuredLootChannelId = getLootChannel(interaction.guildId);
+  const configuredLootChannelId = getLootChannelFor(interaction.guildId, lootHolderId);
   if (configuredLootChannelId) {
     try {
       threadChannel = await interaction.client.channels.fetch(configuredLootChannelId);

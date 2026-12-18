@@ -3,6 +3,15 @@ const {
   setLootChannel,
   clearLootChannel,
   getLootChannel,
+  setHolderLootChannel,
+  clearHolderLootChannel,
+  getHolderLootChannels,
+  getTimezone,
+  setTimezone,
+  getDefaultReminders,
+  hasCustomReminders,
+  setDefaultReminders,
+  clearDefaultReminders,
   setDefaultPartyComp,
   clearDefaultPartyComp,
   getDefaultPartyComp,
@@ -10,17 +19,16 @@ const {
   getLocale,
 } = require("../handlers/guildConfigManager");
 const { FACTORY_DEFAULT_ROLE_CAPS } = require("../handlers/partyManager");
+const { buildCompPanel } = require("../handlers/compPanel");
+const {
+  TIMEZONE_PRESETS,
+  MAX_REMINDERS,
+  resolveTimeZone,
+  allTimeZones,
+  parseReminderList,
+  formatOffsets,
+} = require("../handlers/shared/timeUtil");
 const { t } = require("../i18n");
-
-const OPTION_TO_ROLE_KEY = {
-  paladins: "tank",
-  healers: "healer",
-  swordmasters: "swordmaster",
-  mercenaries: "mercenary",
-  sorceresses: "sorceress",
-  acrobats: "acrobat",
-  flexible: "flexible",
-};
 
 function formatComp(roleCaps) {
   return Object.entries(roleCaps)
@@ -39,23 +47,26 @@ module.exports = {
         .setName("set-loot-channel")
         .setDescription("Set the channel where loot threads from /party finish are created")
         .addChannelOption((opt) =>
-          opt.setName("channel").setDescription("The channel to create loot threads in").setRequired(true)
+          opt.setName("channel").setDescription("The channel or forum to create loot threads in").setRequired(true)
+        )
+        .addUserOption((opt) =>
+          opt
+            .setName("user")
+            .setDescription("Only for this person's loot (their own salary channel). Leave empty for the server default")
         )
     )
     .addSubcommand((sub) =>
-      sub.setName("clear-loot-channel").setDescription("Reset loot threads to use the party's own channel")
+      sub
+        .setName("clear-loot-channel")
+        .setDescription("Reset loot threads to use the party's own channel")
+        .addUserOption((opt) =>
+          opt.setName("user").setDescription("Remove only this person's own loot channel (leave empty for the server default)")
+        )
     )
     .addSubcommand((sub) =>
       sub
         .setName("set-default-party")
-        .setDescription("Set this server's default party role composition")
-        .addIntegerOption((opt) => opt.setName("paladins").setDescription("Paladin slots").setMinValue(0))
-        .addIntegerOption((opt) => opt.setName("healers").setDescription("Healer slots").setMinValue(0))
-        .addIntegerOption((opt) => opt.setName("swordmasters").setDescription("Swordmaster slots").setMinValue(0))
-        .addIntegerOption((opt) => opt.setName("mercenaries").setDescription("Mercenary slots").setMinValue(0))
-        .addIntegerOption((opt) => opt.setName("sorceresses").setDescription("Sorceress slots").setMinValue(0))
-        .addIntegerOption((opt) => opt.setName("acrobats").setDescription("Acrobat slots").setMinValue(0))
-        .addIntegerOption((opt) => opt.setName("flexible").setDescription("Flexible slots").setMinValue(0))
+        .setDescription("Open the panel to set this server's default party composition")
     )
     .addSubcommand((sub) =>
       sub.setName("clear-default-party").setDescription("Reset to the bot's built-in default composition")
@@ -77,7 +88,46 @@ module.exports = {
               { name: "Indonesian (Bahasa Indonesia)", value: "id" }
             )
         )
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName("timezone")
+        .setDescription("Set the time zone used to read party dates and hours")
+        .addStringOption((opt) =>
+          opt
+            .setName("zone")
+            .setDescription("e.g. WIB, WITA, WIT, SGT, UTC or Asia/Jakarta")
+            .setRequired(true)
+            .setAutocomplete(true)
+        )
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName("default-reminders")
+        .setDescription("Set when new parties remind their members before the start")
+        .addStringOption((opt) =>
+          opt.setName("times").setDescription("e.g. 1d, 2h, 30m, 5m — leave empty to go back to the built-in reminders")
+        )
     ),
+
+  // Suggestions for /config timezone.
+  async autocomplete(interaction) {
+    const query = interaction.options.getFocused().toLowerCase();
+    const seen = new Set();
+    const choices = [];
+    const add = (name, value) => {
+      if (seen.has(value) || choices.length >= 25) return;
+      seen.add(value);
+      choices.push({ name: name.slice(0, 100), value });
+    };
+    for (const p of TIMEZONE_PRESETS) {
+      if (!query || p.label.toLowerCase().includes(query) || p.value.toLowerCase().includes(query)) add(p.label, p.value);
+    }
+    for (const zone of allTimeZones()) {
+      if (!query || zone.toLowerCase().includes(query)) add(zone, zone);
+    }
+    return interaction.respond(choices);
+  },
 
   async execute(interaction) {
     // Defense in depth — setDefaultMemberPermissions hides the command from
@@ -94,6 +144,14 @@ module.exports = {
 
     if (sub === "set-loot-channel") {
       const channel = interaction.options.getChannel("channel");
+      const user = interaction.options.getUser("user");
+      if (user) {
+        setHolderLootChannel(interaction.guildId, user.id, channel.id);
+        return interaction.reply({
+          content: t(interaction.guildId, "config.setLootChannel.confirmHolder", { userId: user.id, channel }),
+          flags: MessageFlags.Ephemeral,
+        });
+      }
       setLootChannel(interaction.guildId, channel.id);
       return interaction.reply({
         content: t(interaction.guildId, "config.setLootChannel.confirm", { channel }),
@@ -102,6 +160,16 @@ module.exports = {
     }
 
     if (sub === "clear-loot-channel") {
+      const user = interaction.options.getUser("user");
+      if (user) {
+        const had = clearHolderLootChannel(interaction.guildId, user.id);
+        return interaction.reply({
+          content: t(interaction.guildId, had ? "config.clearLootChannel.confirmHolder" : "config.clearLootChannel.holderNone", {
+            userId: user.id,
+          }),
+          flags: MessageFlags.Ephemeral,
+        });
+      }
       clearLootChannel(interaction.guildId);
       return interaction.reply({
         content: t(interaction.guildId, "config.clearLootChannel.confirm"),
@@ -110,32 +178,10 @@ module.exports = {
     }
 
     if (sub === "set-default-party") {
-      // Any role left blank falls back to the bot's built-in default for
-      // that specific role — so admins only need to specify what they
-      // want to change, not the whole composition every time.
-      // Roles added with /job add-role have no option here — keep whatever
-      // slots they already have in the current default.
-      const roleCaps = {};
-      const currentComp = getDefaultPartyComp(interaction.guildId) ?? {};
-      const builtInKeys = new Set(Object.values(OPTION_TO_ROLE_KEY));
-      for (const [roleKey, cap] of Object.entries(currentComp)) {
-        if (!builtInKeys.has(roleKey)) roleCaps[roleKey] = cap;
-      }
-      for (const [optionName, roleKey] of Object.entries(OPTION_TO_ROLE_KEY)) {
-        const value = interaction.options.getInteger(optionName);
-        roleCaps[roleKey] = value ?? FACTORY_DEFAULT_ROLE_CAPS[roleKey];
-      }
-
-      if (Object.values(roleCaps).every((c) => c === 0)) {
-        return interaction.reply({
-          content: t(interaction.guildId, "config.setDefaultParty.needsRole"),
-          flags: MessageFlags.Ephemeral,
-        });
-      }
-
-      setDefaultPartyComp(interaction.guildId, roleCaps);
+      // An interactive panel built from this server's CURRENT roles, so roles
+      // added or renamed with /job are included (see handlers/compPanel.js).
       return interaction.reply({
-        content: t(interaction.guildId, "config.setDefaultParty.confirm", { comp: formatComp(roleCaps) }),
+        ...buildCompPanel(interaction.guildId),
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -151,28 +197,71 @@ module.exports = {
     }
 
     if (sub === "view") {
-      const lootChannelId = getLootChannel(interaction.guildId);
-      const lootChannelText = lootChannelId
-        ? `<#${lootChannelId}>`
-        : t(interaction.guildId, "config.view.lootChannelUnset");
+      const guildId = interaction.guildId;
+      const lootChannelId = getLootChannel(guildId);
+      const lootChannelText = lootChannelId ? `<#${lootChannelId}>` : t(guildId, "config.view.lootChannelUnset");
 
-      const customComp = getDefaultPartyComp(interaction.guildId);
+      const holders = Object.entries(getHolderLootChannels(guildId));
+      const holdersText = holders.length
+        ? holders.map(([userId, channelId]) => `\n• <@${userId}> → <#${channelId}>`).join("").slice(0, 900)
+        : t(guildId, "config.view.holdersNone");
+
+      const customComp = getDefaultPartyComp(guildId);
       const compText = customComp
-        ? t(interaction.guildId, "config.view.compCustom", { comp: formatComp(customComp) })
-        : t(interaction.guildId, "config.view.compBuiltIn", { comp: formatComp(FACTORY_DEFAULT_ROLE_CAPS) });
+        ? t(guildId, "config.view.compCustom", { comp: formatComp(customComp) })
+        : t(guildId, "config.view.compBuiltIn", { comp: formatComp(FACTORY_DEFAULT_ROLE_CAPS) });
 
-      const locale = getLocale(interaction.guildId);
-      const languageText = t(
-        interaction.guildId,
-        locale === "id" ? "config.language.indonesian" : "config.language.english"
-      );
+      const locale = getLocale(guildId);
+      const languageText = t(guildId, locale === "id" ? "config.language.indonesian" : "config.language.english");
 
       return interaction.reply({
-        content: t(interaction.guildId, "config.view.summary", {
+        content: t(guildId, "config.view.summary", {
           lootChannel: lootChannelText,
+          holders: holdersText,
           comp: compText,
+          timezone: getTimezone(guildId),
+          reminders: formatOffsets(getDefaultReminders(guildId)),
           language: languageText,
         }),
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (sub === "timezone") {
+      const input = interaction.options.getString("zone");
+      const zone = resolveTimeZone(input);
+      if (!zone) {
+        return interaction.reply({
+          content: t(interaction.guildId, "config.timezone.invalid", { input }),
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+      setTimezone(interaction.guildId, zone);
+      return interaction.reply({
+        content: t(interaction.guildId, "config.timezone.confirm", { tz: zone }),
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (sub === "default-reminders") {
+      const raw = interaction.options.getString("times");
+      if (!raw || !raw.trim()) {
+        clearDefaultReminders(interaction.guildId);
+        return interaction.reply({
+          content: t(interaction.guildId, "config.reminders.cleared", { list: formatOffsets(getDefaultReminders(interaction.guildId)) }),
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+      const minutes = parseReminderList(raw);
+      if (!minutes || minutes.length === 0) {
+        return interaction.reply({
+          content: t(interaction.guildId, "config.reminders.invalid", { max: String(MAX_REMINDERS) }),
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+      setDefaultReminders(interaction.guildId, minutes);
+      return interaction.reply({
+        content: t(interaction.guildId, "config.reminders.set", { list: formatOffsets(minutes) }),
         flags: MessageFlags.Ephemeral,
       });
     }

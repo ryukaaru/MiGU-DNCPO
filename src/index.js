@@ -5,6 +5,8 @@ const path = require("path");
 const { handleButton, handleSelectMenu, handleModalSubmit } = require("./handlers/buttonHandler");
 const { restoreCloseTimers } = require("./handlers/loot/lootClose");
 const { pruneOldLoot } = require("./handlers/lootManager");
+const { startReminderScheduler } = require("./handlers/reminderScheduler");
+const { welcomeNewGuild } = require("./handlers/setupWizard");
 const { t } = require("./i18n");
 
 const client = new Client({
@@ -28,6 +30,8 @@ client.once("ready", () => {
   });
   // Re-arm any thread auto-close timers that were pending before a restart.
   restoreCloseTimers(client);
+  // Party start reminders (sweeps the saved parties every 30 seconds).
+  startReminderScheduler(client);
 
   // Keep data/loot.json small: archive old loot records now and every 6 hours.
   const prune = () => {
@@ -36,6 +40,11 @@ client.once("ready", () => {
   };
   prune();
   setInterval(prune, 6 * 60 * 60 * 1000).unref();
+});
+
+// A new server added the bot: point its owner to /setup.
+client.on("guildCreate", (guild) => {
+  welcomeNewGuild(guild).catch((err) => console.error("Welcome message failed:", err));
 });
 
 client.on("interactionCreate", async (interaction) => {
@@ -51,7 +60,7 @@ client.on("interactionCreate", async (interaction) => {
     } else if (interaction.isButton() && interaction.customId.startsWith("party:")) {
       await handleButton(interaction);
     } else if (
-      (interaction.isStringSelectMenu() || interaction.isUserSelectMenu()) &&
+      (interaction.isStringSelectMenu() || interaction.isUserSelectMenu() || interaction.isChannelSelectMenu()) &&
       interaction.customId.startsWith("party:")
     ) {
       await handleSelectMenu(interaction);

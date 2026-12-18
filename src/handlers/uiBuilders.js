@@ -1,6 +1,7 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
 const { isFull, getAllMemberIds } = require("./partyManager");
 const { getRoleCode, getRoleEmoji } = require("./jobManager");
+const { displayTime, formatOffsets } = require("./shared/timeUtil");
 const { t } = require("../i18n");
 
 // Builds a roster-line code like "Tank", "FLX2" — the role's short code, with
@@ -30,7 +31,13 @@ function buildPartyEmbed(party, guildId) {
     .setTimestamp(party.createdAt);
 
   const details = [];
-  if (party.time) details.push(t(guildId, "party.embed.when", { time: party.time }));
+  // A real start time shows as a Discord timestamp (each person sees their own
+  // local time, plus "in 2 hours"); otherwise the typed free-text time.
+  const when = displayTime(party);
+  if (when) details.push(t(guildId, "party.embed.when", { time: when }));
+  if (party.startAt && party.reminders?.length) {
+    details.push(t(guildId, "party.embed.reminders", { list: formatOffsets(party.reminders) }));
+  }
   details.push(t(guildId, "party.embed.leader", { leaderId: party.leaderId }));
   if (party.note) details.push(t(guildId, "party.embed.note", { note: party.note }));
 
@@ -128,8 +135,7 @@ function buildPartyButtons(party, guildId) {
         .setStyle(ButtonStyle.Secondary)
     )
   );
-  rows.push(
-    new ActionRowBuilder().addComponents(
+  const lastRow = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId("party:kick")
         .setLabel(t(guildId, "party.buttons.kick"))
@@ -145,8 +151,18 @@ function buildPartyButtons(party, guildId) {
         .setLabel(t(guildId, "party.buttons.disband"))
         .setEmoji("💥")
         .setStyle(ButtonStyle.Danger)
-    )
   );
+  // Only parties with a real start time have reminders to manage.
+  if (party.startAt) {
+    lastRow.addComponents(
+      new ButtonBuilder()
+        .setCustomId("party:remind")
+        .setLabel(t(guildId, "party.buttons.remind"))
+        .setEmoji("🔔")
+        .setStyle(ButtonStyle.Secondary)
+    );
+  }
+  rows.push(lastRow);
 
   return rows;
 }

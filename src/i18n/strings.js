@@ -177,7 +177,7 @@ const en = {
   "loot.sold.placeholder": "Pick the item that sold",
   "loot.sold.modalTitle": "Sale price",
   "loot.sold.priceLabel": "Price for \"{item}\"",
-  "loot.sold.pricePlaceholder": "e.g. 500k, 1.2m, 750k",
+  "loot.sold.pricePlaceholder": "e.g. 500k, 1000,52 or 1000g 52s",
   "loot.sold.confirm": "✅ Marked sold: **{item}** — {price}",
 
   // ---- gaji (payout) ----
@@ -544,7 +544,7 @@ const id = {
   "loot.sold.placeholder": "Pilih item yang sudah terjual",
   "loot.sold.modalTitle": "Harga jual",
   "loot.sold.priceLabel": "Harga untuk \"{item}\"",
-  "loot.sold.pricePlaceholder": "misal 500k, 1.2m, 750rb",
+  "loot.sold.pricePlaceholder": "misal 500k, 1000,52 atau 1000g 52s",
   "loot.sold.confirm": "✅ Ditandai terjual: **{item}** — {price}",
 
   // ---- gaji (payout) ----
@@ -740,4 +740,6 @@ const id = {
   "loot.close.failed": "Gagal menutup thread ini — cek permission bot (Manage Threads).",
 };
 
-module.exports = { en, id };
+const extra = require("./stringsSetup");
+
+module.exports = { en: { ...en, ...extra.en }, id: { ...id, ...extra.id } };

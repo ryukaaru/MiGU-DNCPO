@@ -1,9 +1,18 @@
 const fs = require("fs");
 const path = require("path");
 
+const { DEFAULT_TIMEZONE, FALLBACK_REMINDERS, isValidTimeZone } = require("./shared/timeUtil");
+
 const CONFIG_PATH = path.join(__dirname, "..", "..", "data", "guildConfig.json");
 
-// Shape per guild: { lootChannelId, defaultPartyComp, locale }
+// Shape per guild:
+//   lootChannelId      default channel/forum for loot (salary) threads
+//   lootChannels       { <loot holder user id>: <channel id> } — a loot holder's own channel
+//   defaultPartyComp   { roleKey: slots }
+//   locale             "en" | "id"
+//   timezone           IANA zone used to read party dates/hours (default Asia/Jakarta)
+//   defaultReminders   [minutes before start] for new parties
+//   setupDone          true once the /setup wizard was finished
 let configs = new Map();
 
 function loadFromDisk() {
@@ -84,10 +93,110 @@ function getLocale(guildId) {
   return configs.get(guildId)?.locale ?? DEFAULT_LOCALE;
 }
 
+// --- loot channels per loot holder ------------------------------------------
+
+// Loot threads for a finished party go to the loot holder's own channel when
+// the server linked one to them, else the server's default loot channel, else
+// null (callers then use the party's own channel).
+function getLootChannelFor(guildId, userId) {
+  const config = configs.get(guildId);
+  return config?.lootChannels?.[userId] ?? config?.lootChannelId ?? null;
+}
+
+function setHolderLootChannel(guildId, userId, channelId) {
+  const config = configs.get(guildId) || {};
+  config.lootChannels = { ...(config.lootChannels ?? {}), [userId]: channelId };
+  configs.set(guildId, config);
+  saveToDisk();
+}
+
+// Returns true if there was a link to remove.
+function clearHolderLootChannel(guildId, userId) {
+  const config = configs.get(guildId);
+  if (!config?.lootChannels || !(userId in config.lootChannels)) return false;
+  delete config.lootChannels[userId];
+  if (Object.keys(config.lootChannels).length === 0) delete config.lootChannels;
+  saveToDisk();
+  return true;
+}
+
+function getHolderLootChannels(guildId) {
+  return { ...(configs.get(guildId)?.lootChannels ?? {}) };
+}
+
+// --- time zone & reminders ----------------------------------------------------
+
+function getTimezone(guildId) {
+  const tz = configs.get(guildId)?.timezone;
+  return isValidTimeZone(tz) ? tz : DEFAULT_TIMEZONE;
+}
+
+function hasCustomTimezone(guildId) {
+  return Boolean(configs.get(guildId)?.timezone);
+}
+
+function setTimezone(guildId, timezone) {
+  const config = configs.get(guildId) || {};
+  config.timezone = timezone;
+  configs.set(guildId, config);
+  saveToDisk();
+}
+
+// Minutes before the start at which a new party reminds its members.
+function getDefaultReminders(guildId) {
+  const list = configs.get(guildId)?.defaultReminders;
+  return Array.isArray(list) ? [...list] : [...FALLBACK_REMINDERS];
+}
+
+function hasCustomReminders(guildId) {
+  return Array.isArray(configs.get(guildId)?.defaultReminders);
+}
+
+function setDefaultReminders(guildId, minutes) {
+  const config = configs.get(guildId) || {};
+  config.defaultReminders = minutes;
+  configs.set(guildId, config);
+  saveToDisk();
+}
+
+function clearDefaultReminders(guildId) {
+  const config = configs.get(guildId);
+  if (config && "defaultReminders" in config) {
+    delete config.defaultReminders;
+    saveToDisk();
+  }
+}
+
+// --- first-time setup ---------------------------------------------------------
+
+function isSetupDone(guildId) {
+  return Boolean(configs.get(guildId)?.setupDone);
+}
+
+function setSetupDone(guildId, done = true) {
+  const config = configs.get(guildId) || {};
+  config.setupDone = done;
+  configs.set(guildId, config);
+  saveToDisk();
+}
+
 module.exports = {
   setLootChannel,
   clearLootChannel,
   getLootChannel,
+  getLootChannelFor,
+  setHolderLootChannel,
+  clearHolderLootChannel,
+  getHolderLootChannels,
+  getTimezone,
+  hasCustomTimezone,
+  setTimezone,
+  getDefaultReminders,
+  hasCustomReminders,
+  setDefaultReminders,
+  clearDefaultReminders,
+  isSetupDone,
+  setSetupDone,
   setDefaultPartyComp,
   clearDefaultPartyComp,
   getDefaultPartyComp,

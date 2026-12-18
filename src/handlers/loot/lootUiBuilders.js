@@ -2,27 +2,89 @@ const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFl
 const { getStampPrice, getTaxRate } = require("../lootManager");
 const { t } = require("../../i18n");
 
-// Parses a free-typed price like "500k", "1.2m", "750rb" into a plain
-// gold number. Accepts k/rb/ribu for thousands and m/jt/juta for
-// millions (matching the placeholder shown on the harga input); a bare
-// number with no suffix is taken as-is. Returns null if it can't be
-// parsed, so unparseable entries can be excluded from the total instead
-// of silently corrupting it.
-function parseGoldAmount(raw) {
-  if (!raw) return null;
-  const str = raw.toString().trim().toLowerCase().replace(/\s+/g, "").replace(/,/g, ".");
-  const match = str.match(/^(\d+(?:\.\d+)?)(k|rb|ribu|m|jt|juta)?$/);
-  if (!match) return null;
-  const num = parseFloat(match[1]);
-  if (Number.isNaN(num)) return null;
-  const suffix = match[2];
-  if (suffix === "k" || suffix === "rb" || suffix === "ribu") return num * 1_000;
-  if (suffix === "m" || suffix === "jt" || suffix === "juta") return num * 1_000_000;
-  return num;
+// Gold has two decimals: 1 gold = 100 silver, so "1000 gold 52 silver" is
+// 1000.52. Everything is rounded to the silver (2 decimals) so floating-point
+// noise never leaks into a total.
+const toSilver = (num) => Math.round(num * 100) / 100;
+
+// Reads one number that may use "." or "," as the decimal mark and/or as a
+// thousands separator: 1000,52  1000.52  1.000,52  1,000.52  1.000  1,000
+// Rules:
+//   - both marks present            -> the LAST one is the decimal mark
+//   - one mark, used 2+ times       -> thousands separator (1.000.000)
+//   - one mark, once, 3 digits after-> thousands separator (1.000 = 1000);
+//                                      gold only has 2 decimals, so 3 digits
+//                                      can't be silver
+//   - one mark, once, other lengths -> decimal mark (1000,52  2,5)
+// With a k/m suffix a single mark is always the decimal mark (1.5k, 1,2m).
+// Returns null if it isn't a number.
+function parseNumberText(text, hasSuffix) {
+  if (!/^[\d.,]+$/.test(text) || !/\d/.test(text)) return null;
+  const lastDot = text.lastIndexOf(".");
+  const lastComma = text.lastIndexOf(",");
+  let decimalMark = null;
+  if (lastDot !== -1 && lastComma !== -1) {
+    decimalMark = lastDot > lastComma ? "." : ",";
+  } else {
+    const mark = lastDot !== -1 ? "." : lastComma !== -1 ? "," : null;
+    if (mark) {
+      const count = text.split(mark).length - 1;
+      const digitsAfter = text.length - text.lastIndexOf(mark) - 1;
+      if (count === 1 && (hasSuffix || digitsAfter !== 3)) decimalMark = mark;
+    }
+  }
+  let intPart = text;
+  let fracPart = "";
+  if (decimalMark) {
+    const at = text.lastIndexOf(decimalMark);
+    intPart = text.slice(0, at);
+    fracPart = text.slice(at + 1);
+  }
+  // Thousands separators must group by exactly 3 digits (1.000.000), so a
+  // typo like "1.2.3" or "1000,525" is flagged instead of guessed at.
+  if (/[.,]/.test(intPart) && !/^\d{1,3}(?:[.,]\d{3})+$/.test(intPart)) return null;
+  intPart = intPart.replace(/[.,]/g, "");
+  if (/[.,]/.test(fracPart)) return null;
+  if (intPart === "" && fracPart === "") return null;
+  const num = parseFloat(`${intPart || "0"}.${fracPart || "0"}`);
+  return Number.isFinite(num) ? num : null;
 }
 
+// Parses a free-typed price into a plain gold number (with silver as the two
+// decimals). Accepts, for example:
+//   500k  1.2m  750rb  2jt        k/rb/ribu = thousand, m/jt/juta = million
+//   1000,52  1000.52  1.000,52    gold with silver as decimals
+//   1000g 52s  1000 gold 52 silver  gold and silver written out
+//   52s                            silver only (0.52)
+// Returns null if it can't be parsed, so unparseable entries can be flagged
+// instead of silently corrupting the total.
+function parseGoldAmount(raw) {
+  if (!raw) return null;
+  const str = raw.toString().trim().toLowerCase().replace(/\s+/g, "");
+  if (!str) return null;
+
+  // "1000g52s", "1000gold52silver", "52s"
+  const gs = str.match(/^(?:([\d.,]+)(?:g|gold|emas))?(?:(\d{1,2})(?:s|sil|silver|perak))?$/);
+  if (gs && (gs[1] || gs[2])) {
+    const gold = gs[1] ? parseNumberText(gs[1], false) : 0;
+    if (gold === null) return null;
+    return toSilver(gold + (gs[2] ? parseInt(gs[2], 10) / 100 : 0));
+  }
+
+  const match = str.match(/^([\d.,]+?)(k|rb|ribu|m|jt|juta)?$/);
+  if (!match) return null;
+  const num = parseNumberText(match[1], Boolean(match[2]));
+  if (num === null) return null;
+  const suffix = match[2];
+  if (suffix === "k" || suffix === "rb" || suffix === "ribu") return toSilver(num * 1_000);
+  if (suffix === "m" || suffix === "jt" || suffix === "juta") return toSilver(num * 1_000_000);
+  return toSilver(num);
+}
+
+// Gold amounts keep their silver: 1000.52 -> "1.000,52", whole amounts stay
+// whole ("1.000"). Rounded to the silver (2 decimals), never to a whole gold.
 function formatGold(num) {
-  return new Intl.NumberFormat("id-ID").format(Math.round(num));
+  return new Intl.NumberFormat("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(toSilver(num));
 }
 
 // Like formatGold but keeps up to 2 decimals — used for the per-STAMP price,
@@ -74,7 +136,9 @@ function computeLootSummary(record) {
   const taxAmount = subtotal > 0 ? (subtotal * taxRate) / 100 : 0;
   const totalAfterTax = subtotal - taxAmount;
   const members = roster.length;
-  const perMember = members > 0 ? totalAfterTax / members : 0;
+  // Nobody can be paid a fraction of a silver, so the share is rounded DOWN
+  // to the silver (the bot never promises more than the pool holds).
+  const perMember = members > 0 ? Math.floor((totalAfterTax / members) * 100 + 1e-6) / 100 : 0;
 
   return {
     totalGold,

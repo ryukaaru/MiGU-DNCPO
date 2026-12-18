@@ -26,6 +26,15 @@ const {
   handlePickClass,
 } = require("./party/partySelectActions");
 const { handlePingModalSubmit, handleEditModalSubmit } = require("./party/partyModalActions");
+const { handleSetup } = require("./setupWizard");
+const { handleCompInteraction } = require("./compPanel");
+const {
+  handleRemindBtn,
+  handleRemindSelect,
+  handleRemindOffBtn,
+  handleRemindCustomBtn,
+  handleRemindModal,
+} = require("./party/partyReminders");
 const { handleFinishModalSubmit, buildFinishThreadName } = require("./party/partyFinishFlow");
 
 const {
@@ -91,6 +100,17 @@ const PARTY_BUTTON_ACTIONS = {
   finish: handleFinish,
   disband: handleDisband,
   edit: handleEdit,
+  remind: handleRemindBtn,
+};
+
+// Buttons inside the ephemeral reminder panel: they carry the party's message
+// ID (parts[2]) because the panel is not the party message itself.
+const REMINDER_BUTTON_ACTIONS = {
+  remindcustom: handleRemindCustomBtn,
+  remindoff: handleRemindOffBtn,
+  // Wizard / default-party panel buttons (private messages, not a party).
+  setup: handleSetup,
+  cfgcomp: handleCompInteraction,
 };
 
 async function handleButton(interaction) {
@@ -103,6 +123,10 @@ async function handleButton(interaction) {
 
   if (action === "finishconfirm") {
     return handleFinishConfirm(interaction, parts);
+  }
+
+  if (REMINDER_BUTTON_ACTIONS[action]) {
+    return REMINDER_BUTTON_ACTIONS[action](interaction, parts);
   }
 
   const roleKey = parts[2];
@@ -162,6 +186,9 @@ const PARTY_SELECT_ACTIONS = {
   kickselect: handleKickSelect,
   finishholder: handleFinishHolder,
   pickclass: handlePickClass,
+  remindsel: handleRemindSelect,
+  setup: handleSetup,
+  cfgcomp: handleCompInteraction,
 };
 
 const LOOT_SELECT_ACTIONS = {
@@ -190,6 +217,7 @@ const PARTY_MODAL_ACTIONS = {
   finishmodal: handleFinishModalSubmit,
   pingmodal: handlePingModalSubmit,
   editmodal: handleEditModalSubmit,
+  remindmodal: handleRemindModal,
 };
 
 const LOOT_MODAL_ACTIONS = {
