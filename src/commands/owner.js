@@ -4,12 +4,14 @@
 //   /owner jobs-deny    server_id   lock /job there again (reset: also wipe their custom jobs)
 //   /owner jobs-list                servers where /job is unlocked / customized
 //   /owner jobs-reset   server_id   wipe a server's custom jobs (back to built-in list)
+//   /owner announce     message     post an announcement (preview first, one channel per server)
 //
 // Anyone else who somehow runs it is turned away. Replies are always private.
 
 const { SlashCommandBuilder, MessageFlags, PermissionFlagsBits } = require("discord.js");
 const { isOwner, isJobAllowed, listAllowedGuilds, allowJobs, denyJobs } = require("../handlers/botAccess");
 const { isCustomized, resetJobs, getRoles } = require("../handlers/jobManager");
+const { startAnnounce } = require("../handlers/announce");
 
 const serverIdOption = (opt) =>
   opt.setName("server_id").setDescription("Server ID (start typing to pick from servers the bot is in)").setRequired(true).setAutocomplete(true);
@@ -40,6 +42,33 @@ module.exports = {
     .addSubcommand((sub) => sub.setName("jobs-list").setDescription("Servers with /job unlocked or custom jobs"))
     .addSubcommand((sub) =>
       sub.setName("jobs-reset").setDescription("Wipe a server's custom jobs").addStringOption(serverIdOption)
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName("announce")
+        .setDescription("Send an announcement to servers (you get a preview first)")
+        .addStringOption((opt) =>
+          opt
+            .setName("message")
+            .setDescription("The announcement text (write \\n for a new line)")
+            .setRequired(true)
+            .setMaxLength(1500)
+        )
+        .addStringOption((opt) =>
+          opt
+            .setName("scope")
+            .setDescription("Who gets it (default: all servers)")
+            .addChoices(
+              { name: "All servers", value: "all" },
+              { name: "Only servers with an active party", value: "active" }
+            )
+        )
+        .addStringOption((opt) =>
+          opt
+            .setName("server_id")
+            .setDescription("Send to just this one server instead")
+            .setAutocomplete(true)
+        )
     ),
 
   async autocomplete(interaction) {
@@ -61,6 +90,8 @@ module.exports = {
 
     const client = interaction.client;
     const sub = interaction.options.getSubcommand();
+
+    if (sub === "announce") return startAnnounce(interaction);
 
     if (sub === "jobs-list") {
       const ids = new Set([...listAllowedGuilds(), ...client.guilds.cache.filter((g) => isCustomized(g.id)).keys()]);

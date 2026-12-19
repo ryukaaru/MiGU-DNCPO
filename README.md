@@ -1,3 +1,6 @@
+This enchanted version of dragon-nest-party-bot
+The original version of this bot on this repository : https://github.com/raneysha/dragon-nest-party-bot
+
 # Dragon Nest Party Bot
 
 A Discord bot for organizing Dragon Nest parties and raids. Post a listing
@@ -143,6 +146,19 @@ only after the owner runs `/owner jobs-allow server_id:<id>`.
 
 Owner-only `/owner` commands: `jobs-allow`, `jobs-deny` (`reset: true` also wipes
 that server's custom jobs), `jobs-list`, `jobs-reset`.
+`/owner announce message:<text>` sends an announcement (e.g. before maintenance
+or a VPS move): you get a private preview with **Send / Cancel**, nothing goes
+out until you press Send. It posts **one message per server**, in one channel
+the bot can write in (the server's loot channel, else a channel with an active
+party, else the system channel, else any text channel), with no @everyone/@here.
+`scope` is all servers (default) or only servers with an active party;
+`server_id` targets a single server. Afterwards you get a report of servers that
+got it, were skipped (no usable channel) or failed. Write `\n` for a new line.
+
+**Moving the bot to a new server:** stop the old bot first (two instances with
+the same token answer every command twice), copy the whole `data/` folder and
+`.env`, then start the new one. Reminders and auto-close don't run while the bot
+is off; on restart it catches up with parties that haven't started yet.
 
 Roles added with `add-role` have no slash option of their own, so use the
 `extra` option of `/party create standard`, e.g. `extra: Archer:1, Healer:2`.

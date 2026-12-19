@@ -27,6 +27,7 @@ const {
 } = require("./party/partySelectActions");
 const { handlePingModalSubmit, handleEditModalSubmit } = require("./party/partyModalActions");
 const { handleSetup } = require("./setupWizard");
+const { handleAnnounce } = require("./announce");
 const { handleCompInteraction } = require("./compPanel");
 const {
   handleRemindBtn,
@@ -111,6 +112,7 @@ const REMINDER_BUTTON_ACTIONS = {
   // Wizard / default-party panel buttons (private messages, not a party).
   setup: handleSetup,
   cfgcomp: handleCompInteraction,
+  announce: handleAnnounce,
 };
 
 async function handleButton(interaction) {
