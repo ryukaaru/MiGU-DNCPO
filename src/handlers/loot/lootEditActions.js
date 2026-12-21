@@ -1,5 +1,6 @@
 // Extra actions on the loot recap message:
-//   - Loot Edit    : add / remove loot items after the recap was created
+//   - Loot & Roster Edit : add / change / remove loot items, and add / remove
+//                          roster members, after the recap was created
 //   - Stamp Price  : change the gold value of one STAMP (default 3)
 //
 // Who may use these: the loot holder, the party leader, or a server admin
@@ -14,6 +15,7 @@ const {
   ButtonBuilder,
   ButtonStyle,
   StringSelectMenuBuilder,
+  UserSelectMenuBuilder,
 } = require("discord.js");
 const {
   getLoot,
@@ -24,7 +26,10 @@ const {
   setTaxRate,
   getTaxRate,
   updateItem,
+  addRosterMember,
+  removeRosterMembers,
 } = require("../lootManager");
+const { getRoles, getRole, getRoleCode } = require("../jobManager");
 const {
   buildLootRecapEmbed,
   buildLootButtons,
@@ -37,6 +42,9 @@ const {
 } = require("./lootUiBuilders");
 const { refreshPayoutIfExists } = require("./lootPayout");
 const { t } = require("../../i18n");
+
+// The roster dropdowns (mark paid, STAMP, remove member) hold 25 entries at most.
+const MAX_ROSTER = 25;
 
 // Discord select menus hold at most 25 options, and the SOLD / remove
 // dropdowns list every item, so a recap is capped at 25 items.
@@ -116,9 +124,24 @@ async function handleLootEditBtn(interaction, parts) {
       .setDisabled(record.items.length === 0)
   );
 
+  const rosterRow = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`party:rosteradd:${recapMessageId}`)
+      .setLabel(t(interaction.guildId, "loot.roster.addButton"))
+      .setEmoji("🧑‍🤝‍🧑")
+      .setStyle(ButtonStyle.Success)
+      .setDisabled((record.roster ?? []).length >= MAX_ROSTER),
+    new ButtonBuilder()
+      .setCustomId(`party:rosterremove:${recapMessageId}`)
+      .setLabel(t(interaction.guildId, "loot.roster.removeButton"))
+      .setEmoji("🚪")
+      .setStyle(ButtonStyle.Danger)
+      .setDisabled((record.roster ?? []).length === 0)
+  );
+
   return interaction.reply({
     content: t(interaction.guildId, "loot.edit.prompt", { count: record.items.length, max: MAX_LOOT_ITEMS }),
-    components: [row],
+    components: [row, rosterRow],
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -370,6 +393,175 @@ async function handleLootRemoveSelect(interaction, parts) {
   });
 }
 
+
+// ---------------------------------------------------------------------------
+// Roster edit (add / remove members after the recap was created)
+// ---------------------------------------------------------------------------
+
+const NO_ROLE = "__none__";
+
+// Roster code for a member added by hand: the role's short code (numbered
+// when that role already appears), or the first free number for "no role".
+function nextRosterCode(record, roleKey, guildId) {
+  const codes = new Set((record.roster ?? []).map((e) => e.code));
+  if (roleKey === NO_ROLE) {
+    let n = 1;
+    while (codes.has(String(n))) n += 1;
+    return String(n);
+  }
+  const prefix = getRoleCode(guildId, roleKey);
+  if (!codes.has(prefix) && ![...codes].some((c) => new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\d+$`).test(c))) {
+    return prefix;
+  }
+  let n = 2;
+  while (codes.has(`${prefix}${n}`)) n += 1;
+  return `${prefix}${n}`;
+}
+
+// Button: "Add member". Step 1 — pick the person.
+// customId: party:rosteradd:<recapMessageId>
+async function handleRosterAddBtn(interaction, parts) {
+  const recapMessageId = parts[2];
+  const record = await loadForManage(interaction, recapMessageId);
+  if (!record) return;
+  if ((record.roster ?? []).length >= MAX_ROSTER) {
+    return interaction.reply({
+      content: t(interaction.guildId, "loot.roster.full", { max: MAX_ROSTER }),
+      flags: MessageFlags.Ephemeral,
+    });
+  }
+  const row = new ActionRowBuilder().addComponents(
+    new UserSelectMenuBuilder()
+      .setCustomId(`party:rosteruser:${recapMessageId}`)
+      .setPlaceholder(t(interaction.guildId, "loot.roster.userPlaceholder"))
+      .setMinValues(1)
+      .setMaxValues(1)
+  );
+  return interaction.reply({
+    content: t(interaction.guildId, "loot.roster.userPrompt"),
+    components: [row],
+    flags: MessageFlags.Ephemeral,
+  });
+}
+
+// Step 2 — pick the role. customId: party:rosteruser:<recapMessageId>
+async function handleRosterUserSelect(interaction, parts) {
+  const recapMessageId = parts[2];
+  const record = await loadForManage(interaction, recapMessageId, { update: true });
+  if (!record) return;
+
+  const userId = interaction.values[0];
+  if (interaction.users?.get(userId)?.bot) {
+    return interaction.update({ content: t(interaction.guildId, "loot.roster.isBot"), components: [] });
+  }
+  if ((record.roster ?? []).some((e) => e.userId === userId)) {
+    return interaction.update({ content: t(interaction.guildId, "loot.roster.already", { userId }), components: [] });
+  }
+
+  const options = [
+    ...getRoles(interaction.guildId)
+      .slice(0, 24)
+      .map((role) => ({ label: role.name.slice(0, 100), value: role.key, ...(role.emoji ? { emoji: role.emoji } : {}) })),
+    { label: t(interaction.guildId, "loot.roster.noRole"), value: NO_ROLE },
+  ];
+  const row = new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(`party:rosterrole:${recapMessageId}:${userId}`)
+      .setPlaceholder(t(interaction.guildId, "loot.roster.rolePlaceholder"))
+      .addOptions(options)
+  );
+  return interaction.update({
+    content: t(interaction.guildId, "loot.roster.rolePrompt", { userId }),
+    components: [row],
+  });
+}
+
+// Step 3 — save. customId: party:rosterrole:<recapMessageId>:<userId>
+async function handleRosterRoleSelect(interaction, parts) {
+  const recapMessageId = parts[2];
+  const userId = parts[3];
+  const record = await loadForManage(interaction, recapMessageId, { update: true });
+  if (!record) return;
+
+  const roleKey = interaction.values[0];
+  if ((record.roster ?? []).some((e) => e.userId === userId)) {
+    return interaction.update({ content: t(interaction.guildId, "loot.roster.already", { userId }), components: [] });
+  }
+  if ((record.roster ?? []).length >= MAX_ROSTER) {
+    return interaction.update({ content: t(interaction.guildId, "loot.roster.full", { max: MAX_ROSTER }), components: [] });
+  }
+  if (roleKey !== NO_ROLE && !getRole(interaction.guildId, roleKey)) {
+    return interaction.update({ content: t(interaction.guildId, "loot.roster.roleGone"), components: [] });
+  }
+
+  const code = nextRosterCode(record, roleKey, interaction.guildId);
+  const updated = addRosterMember(recapMessageId, { code, userId, subclass: null });
+  if (!updated) {
+    return interaction.update({ content: t(interaction.guildId, "loot.edit.recordGone"), components: [] });
+  }
+
+  // Let them see the thread. Best effort — they may already be in it.
+  try {
+    if (interaction.channel?.isThread?.()) await interaction.channel.members.add(userId);
+  } catch (err) {
+    // Not fatal.
+  }
+
+  await refreshRecap(interaction, recapMessageId, updated);
+  return interaction.update({
+    content: t(interaction.guildId, "loot.roster.added", { userId, code }),
+    components: [],
+  });
+}
+
+// Button: "Remove member". customId: party:rosterremove:<recapMessageId>
+async function handleRosterRemoveBtn(interaction, parts) {
+  const recapMessageId = parts[2];
+  const record = await loadForManage(interaction, recapMessageId);
+  if (!record) return;
+  const roster = record.roster ?? [];
+  if (roster.length === 0) {
+    return interaction.reply({ content: t(interaction.guildId, "loot.roster.empty"), flags: MessageFlags.Ephemeral });
+  }
+  const options = roster.slice(0, MAX_ROSTER).map((e, i) => ({
+    label: `${e.code} — ${interaction.client.users.cache.get(e.userId)?.username ?? e.userId}`.slice(0, 100),
+    description: e.paid ? t(interaction.guildId, "loot.roster.paidTag") : undefined,
+    value: String(i),
+  }));
+  const row = new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(`party:rosterremoveselect:${recapMessageId}`)
+      .setPlaceholder(t(interaction.guildId, "loot.roster.removePlaceholder"))
+      .setMinValues(1)
+      .setMaxValues(options.length)
+      .addOptions(options)
+  );
+  return interaction.reply({
+    content: t(interaction.guildId, "loot.roster.removePrompt"),
+    components: [row],
+    flags: MessageFlags.Ephemeral,
+  });
+}
+
+async function handleRosterRemoveSelect(interaction, parts) {
+  const recapMessageId = parts[2];
+  const record = await loadForManage(interaction, recapMessageId, { update: true });
+  if (!record) return;
+
+  const indices = interaction.values.map(Number).filter((i) => record.roster?.[i]);
+  const result = removeRosterMembers(recapMessageId, indices);
+  if (!result) {
+    return interaction.update({ content: t(interaction.guildId, "loot.edit.recordGone"), components: [] });
+  }
+  await refreshRecap(interaction, recapMessageId, result.record);
+  return interaction.update({
+    content: t(interaction.guildId, "loot.roster.removed", {
+      names: result.removed.map((e) => `${e.code} (<@${e.userId}>)`).join(", ").slice(0, 1500),
+    }),
+    components: [],
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Stamp Price
 // ---------------------------------------------------------------------------
@@ -492,6 +684,11 @@ async function handleTaxModal(interaction, parts) {
 
 module.exports = {
   MAX_LOOT_ITEMS,
+  handleRosterAddBtn,
+  handleRosterUserSelect,
+  handleRosterRoleSelect,
+  handleRosterRemoveBtn,
+  handleRosterRemoveSelect,
   handleLootEditBtn,
   handleLootAddBtn,
   handleLootChangeBtn,

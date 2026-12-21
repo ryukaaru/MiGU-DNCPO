@@ -63,6 +63,9 @@ Clicking **Finish** (leader or admin only) walks through:
 3. The bot creates a thread named `[Party name] [Date] [Loot holder]`,
    adds every party member to it, and posts a loot recap embed —
    broken down by role, with each member's class shown
+   (the recap and the payout split count only people who joined a role — a
+   leader who just created the listing is added to the thread and keeps full
+   control, but is not counted as a member unless they took a slot)
 4. You're asked whether to also disband the original party listing, or
    keep it open for another run
 
@@ -75,9 +78,14 @@ Inside the loot thread, the recap embed has its own buttons:
 - **STAMP** — record a member's STAMP count
 - **Stamp Price** — change the gold value of one STAMP (default 3);
   Total Gold Stamp and Payout are recalculated
-- **Loot Edit** — after the recap was created: add loot (one per line),
-  remove items, or **edit an item** (fix its name or sold price; clearing the
-  price marks it as not sold again). Max 25 items.
+- **Loot & Roster Edit** — after the recap was created: add loot (one per
+  line), remove items, or **edit an item** (fix its name or sold price;
+  clearing the price marks it as not sold again). Max 25 items. It also edits
+  the roster: **Add member** (pick the person, then their role — or "no role")
+  puts them on the roster, adds them to the thread and counts them in the
+  payout split; **Remove member** takes people off the roster. A member added
+  later is unpaid, so the "everyone is paid" notice can fire again. Max 25
+  members.
 - **PAYOUT** — posts a table in the thread with every member's STAMP, equal
   share and total (`total = share + gold value of their own STAMP`). Pressing
   it again, or changing anything on the recap, updates that same table. The
@@ -89,7 +97,7 @@ Inside the loot thread, the recap embed has its own buttons:
 - **Delete** *(server admins only)* — deletes the thread and its saved
   record, after a confirmation prompt
 
-Stamp Price, Loot Edit and Close Thread can be used by the loot holder, the
+Stamp Price, Loot & Roster Edit and Close Thread can be used by the loot holder, the
 party leader, or a server admin.
 
 ### Character registry
@@ -124,6 +132,17 @@ Every choice is saved immediately, so it can be left half-way or run again.
   `WIT`, `SGT`, `UTC` or a name like `Asia/Jakarta`)
 - `default-reminders` — when new parties remind their members (`1d, 2h, 30m,
   5m`); leave empty to go back to 30m and 5m
+- `payout-reminder` — in-game mail reminders (off by default). One character
+  can only send a few mails per daily reset, so paying a big roster takes
+  several days. With `enabled: true`, at every reset the bot pings the loot
+  holder in each open loot thread with the next members to mail, e.g. 3 of 8
+  today and "5 left, about 2 more resets". `time` is the reset time (default
+  `00:00`), `timezone` its zone (default GMT+8 = `Asia/Singapore`) and `mails`
+  the mails per character per reset (default 3). If a game server moves to
+  another zone, just change `time`/`timezone`. Only recaps with a payout table
+  and unpaid members are included (the holder's own line never is); recaps
+  made before this feature, and closed threads, are skipped. Turning it on
+  doesn't send anything right away — the first message comes at the next reset.
 - `language` — English or Indonesian
 - `view` — see the server's current settings
 
@@ -146,6 +165,11 @@ only after the owner runs `/owner jobs-allow server_id:<id>`.
 
 Owner-only `/owner` commands: `jobs-allow`, `jobs-deny` (`reset: true` also wipes
 that server's custom jobs), `jobs-list`, `jobs-reset`.
+`/owner status` shows the bot's health at a glance: uptime, Discord ping,
+servers, active parties, saved loot, data size, last backup, and the
+machine's load and memory.
+`/owner backup-now` backs up `data/` immediately; `/owner backup-dm enabled:true`
+also DMs you a copy of every backup (see Backups below).
 `/owner announce message:<text>` sends an announcement (e.g. before maintenance
 or a VPS move): you get a private preview with **Send / Cancel**, nothing goes
 out until you press Send. It posts **one message per server**, in one channel
@@ -170,6 +194,25 @@ Parties are saved to disk and survive a restart. When a party is disbanded
 server). `/party restore` brings one back — roster included — in the channel
 you run it in. Only the party's original leader or an admin can restore it.
 
+## Backups
+
+The bot always backs up the `data/` folder by itself: about a minute after
+start and then every 24 hours (`BACKUP_EVERY_HOURS`) it copies all data files
+into `data/backup/<date>_<time>/` and keeps the newest 14 (`BACKUP_KEEP`). The
+time of the last backup is saved, so restarting the bot doesn't create a new
+one each time.
+
+Optionally the owner can switch on **DM copies** with `/owner backup-dm
+enabled:true`: each backup is then also sent to your DMs as one compressed file
+(`bot-backup-<time>.json.gz`), so a copy survives even if the computer dies.
+It is off by default; if the data grows too big for a DM it is skipped and only
+the folder copy is made.
+
+**Restore:** stop the bot, copy the files from the backup folder you want back
+into `data/`, start the bot. For a DM file, unpack it first:
+`node scripts/restore-bundle.js bot-backup-<time>.json.gz restored-data`, then
+copy what you need from `restored-data/` into `data/`.
+
 ## Data persistence
 
 Everything that should survive a bot restart is saved to JSON files in a
@@ -181,6 +224,8 @@ Everything that should survive a bot restart is saved to JSON files in a
 - `data/jobAccess.json` — servers the owner has unlocked `/job` for
 - `data/loot.json` — loot recap records (items, roster, sold/STAMP status)
 - `data/loot-archive.jsonl` — old loot records moved out of `loot.json`
+- `data/botSettings.json` — bot-wide settings (DM backups on/off, last backup)
+- `data/backup/` — automatic copies of the data folder (see Backups)
 - `data/guildConfig.json` — per-server settings from `/config` and `/setup` (time zone, reminders, loot channels, ...)
 
 Files that change often are written in batches, atomically and without
@@ -205,6 +250,7 @@ cp .env.example .env
 Fill in `.env`:
 - `DISCORD_TOKEN` — the bot token from step 1
 - `CLIENT_ID` — your application's **Application ID** (General Information tab)
+- `BACKUP_EVERY_HOURS` / `BACKUP_KEEP` — optional: how often the automatic backup runs (default 24) and how many copies are kept (default 14)
 - `OWNER_ID` — your own Discord user ID (Developer Mode → right-click your name → Copy User ID). Needed for `/owner` and `/job`
 - `GUILD_ID` — (optional but recommended while testing) your Discord server's ID, so commands register instantly instead of taking up to an hour. Right-click your server icon → Copy Server ID (needs Developer Mode on in Discord settings). Leave blank to register commands globally across every server the bot is in.
 

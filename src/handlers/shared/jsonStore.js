@@ -89,4 +89,10 @@ function createStore(fileName) {
   return store;
 }
 
-module.exports = { createStore, DATA_DIR };
+// Writes every pending change to disk right now (used before taking a backup,
+// so the copy matches what's in memory).
+function flushAll() {
+  for (const store of allStores) store.flush();
+}
+
+module.exports = { createStore, flushAll, DATA_DIR };

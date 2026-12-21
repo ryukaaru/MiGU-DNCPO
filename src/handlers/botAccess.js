@@ -47,6 +47,12 @@ async function loadAppOwners(client) {
   return appOwners;
 }
 
+// Every owner's user ID (OWNER_ID, else the application owner / team).
+async function getOwnerIds(client) {
+  if (envOwners.size > 0) return [...envOwners];
+  return [...(await loadAppOwners(client))];
+}
+
 async function isOwner(client, userId) {
   if (envOwners.size > 0) return envOwners.has(userId);
   return (await loadAppOwners(client)).has(userId);
@@ -70,4 +76,4 @@ function denyJobs(guildId) {
   return had;
 }
 
-module.exports = { isOwner, isJobAllowed, listAllowedGuilds, allowJobs, denyJobs };
+module.exports = { isOwner, getOwnerIds, isJobAllowed, listAllowedGuilds, allowJobs, denyJobs };

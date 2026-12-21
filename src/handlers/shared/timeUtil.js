@@ -23,6 +23,8 @@ const TIMEZONE_ALIASES = {
   wita: "Asia/Makassar",
   wit: "Asia/Jayapura",
   sgt: "Asia/Singapore",
+  "gmt+8": "Asia/Singapore",
+  "utc+8": "Asia/Singapore",
   myt: "Asia/Kuala_Lumpur",
   pht: "Asia/Manila",
   ict: "Asia/Bangkok",

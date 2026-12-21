@@ -202,6 +202,32 @@ function removeItems(messageId, indices) {
   return record;
 }
 
+// Adds one member to the roster (Loot & Roster Edit). `entry` is
+// { code, userId, subclass }. A new member is unpaid, so the "everyone has
+// been paid" notice is re-armed. Returns the record, or false if unknown.
+function addRosterMember(messageId, entry) {
+  const record = lootRecords.get(messageId);
+  if (!record) return false;
+  if (!record.roster) record.roster = [];
+  record.roster.push({ code: entry.code, userId: entry.userId, subclass: entry.subclass ?? null, paid: false, stamp: null });
+  record.allPaidNotified = false;
+  saveToDisk();
+  return record;
+}
+
+// Removes roster entries by index. Returns { record, removed: [entries] } or false.
+function removeRosterMembers(messageId, indices) {
+  const record = lootRecords.get(messageId);
+  if (!record || !record.roster) return false;
+  const unique = Array.from(new Set(indices)).sort((a, b) => b - a);
+  const removed = [];
+  for (const i of unique) {
+    if (record.roster[i]) removed.push(...record.roster.splice(i, 1));
+  }
+  saveToDisk();
+  return { record, removed: removed.reverse() };
+}
+
 // Auto-close timer for the loot thread. `closeAt` is a unix-ms timestamp;
 // it's stored on the record (not just in a setTimeout) so a bot restart can
 // re-arm the timer. Pass null to clear it.
@@ -304,4 +330,6 @@ module.exports = {
   setPayoutMessage,
   addItems,
   removeItems,
+  addRosterMember,
+  removeRosterMembers,
 };

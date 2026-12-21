@@ -6,13 +6,39 @@ const { handleButton, handleSelectMenu, handleModalSubmit } = require("./handler
 const { restoreCloseTimers } = require("./handlers/loot/lootClose");
 const { pruneOldLoot } = require("./handlers/lootManager");
 const { startReminderScheduler } = require("./handlers/reminderScheduler");
+const { startBackupScheduler } = require("./handlers/backupManager");
+const { startPayoutReminderScheduler } = require("./handlers/payoutReminderScheduler");
 const { welcomeNewGuild } = require("./handlers/setupWizard");
 const { t } = require("./i18n");
+
+// Status shown under the bot's name: "Playing Dragon Nest Classic Command ..."
+const PRESENCE = {
+  status: "online",
+  activities: [{ name: "Dragon Nest Classic Command | use / for all list command", type: ActivityType.Playing }],
+};
 
 const client = new Client({
   // GuildVoiceStates lets /party create voice see who is in a voice channel.
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
+  // Sent with every login to Discord, including automatic reconnects with a
+  // fresh session — otherwise the status is lost whenever the connection is
+  // rebuilt (e.g. after the phone/server was offline for a while).
+  presence: PRESENCE,
 });
+
+// A dropped connection is normal on a phone or flaky network: log it and let
+// discord.js reconnect instead of crashing the whole bot.
+client.on("error", (err) => console.error("Discord client error:", err.message));
+client.on("shardError", (err) => console.error("Discord connection error:", err.message));
+process.on("unhandledRejection", (err) => console.error("Unhandled promise rejection:", err));
+
+const applyPresence = () => {
+  if (client.user) client.user.setPresence(PRESENCE);
+};
+// Set it again whenever the connection comes back, and every 15 minutes as a
+// safety net in case Discord dropped it silently.
+client.on("shardReady", applyPresence);
+client.on("shardResume", applyPresence);
 client.commands = new Collection();
 
 const commandsPath = path.join(__dirname, "commands");
@@ -23,15 +49,16 @@ for (const file of fs.readdirSync(commandsPath).filter((f) => f.endsWith(".js"))
 
 client.once("ready", () => {
   console.log(`✅ Logged in as ${client.user.tag}`);
-  // Status shown under the bot's name: "Playing Dragon Nest Classic Command ..."
-  client.user.setPresence({
-    status: "online",
-    activities: [{ name: "Dragon Nest Classic Command | use / for all list command", type: ActivityType.Playing }],
-  });
+  applyPresence();
+  setInterval(applyPresence, 15 * 60 * 1000).unref();
   // Re-arm any thread auto-close timers that were pending before a restart.
   restoreCloseTimers(client);
   // Party start reminders (sweeps the saved parties every 30 seconds).
   startReminderScheduler(client);
+  // Automatic backup of data/ into data/backup/ (see handlers/backupManager.js).
+  startBackupScheduler(client);
+  // In-game mail reminders for unpaid loot members (opt-in per server).
+  startPayoutReminderScheduler(client);
 
   // Keep data/loot.json small: archive old loot records now and every 6 hours.
   const prune = () => {

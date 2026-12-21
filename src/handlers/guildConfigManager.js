@@ -12,6 +12,7 @@ const CONFIG_PATH = path.join(__dirname, "..", "..", "data", "guildConfig.json")
 //   locale             "en" | "id"
 //   timezone           IANA zone used to read party dates/hours (default Asia/Jakarta)
 //   defaultReminders   [minutes before start] for new parties
+//   payoutReminder     { enabled, hour, minute, zone, mailsPerDay, lastReset } — see payoutReminderScheduler.js
 //   setupDone          true once the /setup wizard was finished
 let configs = new Map();
 
@@ -167,6 +168,29 @@ function clearDefaultReminders(guildId) {
   }
 }
 
+// --- payout (in-game mail) reminders ------------------------------------------
+
+const PAYOUT_DEFAULTS = { enabled: false, hour: 0, minute: 0, zone: "Asia/Singapore", mailsPerDay: 3, lastReset: null };
+
+function getPayoutReminder(guildId) {
+  const saved = configs.get(guildId)?.payoutReminder ?? {};
+  const zone = isValidTimeZone(saved.zone) ? saved.zone : PAYOUT_DEFAULTS.zone;
+  return { ...PAYOUT_DEFAULTS, ...saved, zone };
+}
+
+function setPayoutReminder(guildId, patch) {
+  const config = configs.get(guildId) || {};
+  config.payoutReminder = { ...getPayoutReminder(guildId), ...patch };
+  configs.set(guildId, config);
+  saveToDisk();
+  return config.payoutReminder;
+}
+
+// Guild IDs that have the payout reminder switched on.
+function guildsWithPayoutReminder() {
+  return [...configs.entries()].filter(([, c]) => c.payoutReminder?.enabled).map(([id]) => id);
+}
+
 // --- first-time setup ---------------------------------------------------------
 
 function isSetupDone(guildId) {
@@ -195,6 +219,9 @@ module.exports = {
   hasCustomReminders,
   setDefaultReminders,
   clearDefaultReminders,
+  getPayoutReminder,
+  setPayoutReminder,
+  guildsWithPayoutReminder,
   isSetupDone,
   setSetupDone,
   setDefaultPartyComp,

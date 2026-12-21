@@ -1,5 +1,5 @@
 const { MessageFlags, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
-const { getParty, isMember, getAllMemberIds } = require("../partyManager");
+const { getParty, getAllMemberIds } = require("../partyManager");
 const { getSlotCode } = require("../uiBuilders");
 const { isLeaderOrAdmin } = require("../shared/permissions");
 const { createLoot } = require("../lootManager");
@@ -20,7 +20,11 @@ function buildFinishThreadName(activity, dateCleared, lootHolder) {
 // Builds the roster (same PL/PR/SM code style as the party listing) once,
 // at finish-time, from the party that's about to be deleted. Each entry
 // tracks its own `paid` flag so the Gaji button can check members off
-// individually. The leader gets a 👑 entry if they didn't fill a role.
+// individually. Only people who actually filled a role are in the roster: a
+// leader who just created the listing (and didn't join a slot) is NOT counted,
+// so an 8/8 party stays 8 people in the recap and the payout split. (The
+// leader keeps full control of the recap through `leaderId`, and is still
+// added to the loot thread — see handleFinishModalSubmit.)
 function buildLootRoster(party, guildId) {
   const roster = [];
   for (const [roleKey, role] of Object.entries(party.roles)) {
@@ -33,9 +37,6 @@ function buildLootRoster(party, guildId) {
         stamp: null,
       });
     });
-  }
-  if (!isMember(party, party.leaderId)) {
-    roster.push({ code: "👑", userId: party.leaderId, subclass: null, paid: false, stamp: null });
   }
   return roster;
 }
@@ -182,6 +183,9 @@ async function handleFinishModalSubmit(interaction) {
 
   // Now that we know the recap message's ID, register the loot record
   // under it and attach the Sold button (its customId needs that ID).
+  // Remember where this recap lives — the payout reminders post into the thread.
+  lootRecord.guildId = interaction.guildId;
+  lootRecord.threadId = thread.id;
   createLoot(recapMessage.id, lootRecord);
   await recapMessage.edit({ components: buildLootButtons(recapMessage.id, lootRecord, interaction.guildId) });
 

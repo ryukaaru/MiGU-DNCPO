@@ -62,6 +62,11 @@ const {
   handleStampPriceModal,
   handleTaxBtn,
   handleTaxModal,
+  handleRosterAddBtn,
+  handleRosterUserSelect,
+  handleRosterRoleSelect,
+  handleRosterRemoveBtn,
+  handleRosterRemoveSelect,
 } = require("./loot/lootEditActions");
 const {
   handleSoldSelect,
@@ -85,6 +90,8 @@ const LOOT_BUTTON_ACTIONS = {
   lootadd: handleLootAddBtn,
   lootchange: handleLootChangeBtn,
   lootremove: handleLootRemoveBtn,
+  rosteradd: handleRosterAddBtn,
+  rosterremove: handleRosterRemoveBtn,
   stamppricebtn: handleStampPriceBtn,
   taxbtn: handleTaxBtn,
   closethreadbtn: handleCloseThreadBtn,
@@ -200,6 +207,9 @@ const LOOT_SELECT_ACTIONS = {
   changeholderselect: handleChangeHolderSelect,
   lootremoveselect: handleLootRemoveSelect,
   lootchangeselect: handleLootChangeSelect,
+  rosteruser: handleRosterUserSelect,
+  rosterrole: handleRosterRoleSelect,
+  rosterremoveselect: handleRosterRemoveSelect,
   closedurselect: handleCloseDurationSelect,
 };
 

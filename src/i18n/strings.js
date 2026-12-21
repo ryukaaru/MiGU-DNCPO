@@ -228,13 +228,13 @@ const en = {
 
   // ---- loot: new buttons ----
   "loot.buttons.stampPrice": "Stamp Price",
-  "loot.buttons.lootEdit": "Loot Edit",
+  "loot.buttons.lootEdit": "Loot & Roster Edit",
   "loot.buttons.closeThread": "Close Thread",
 
   // ---- loot edit ----
   "loot.edit.recordGone": "Loot data for this party is no longer available.",
   "loot.edit.noPermission": "Only the loot holder (<@{lootHolder}>), the party leader (<@{leaderId}>) or a server admin can do this.",
-  "loot.edit.prompt": "✏️ Edit loot — the list has **{count}/{max}** item(s). What do you want to do?",
+  "loot.edit.prompt": "✏️ Edit loot & roster — the loot list has **{count}/{max}** item(s). What do you want to do?",
   "loot.edit.addButton": "Add loot",
   "loot.edit.removeButton": "Remove loot",
   "loot.edit.addModalTitle": "Add loot",
@@ -595,13 +595,13 @@ const id = {
 
   // ---- loot: tombol baru ----
   "loot.buttons.stampPrice": "Harga Stamp",
-  "loot.buttons.lootEdit": "Edit Loot",
+  "loot.buttons.lootEdit": "Edit Loot & Roster",
   "loot.buttons.closeThread": "Tutup Thread",
 
   // ---- edit loot ----
   "loot.edit.recordGone": "Data loot untuk party ini sudah tidak tersedia.",
   "loot.edit.noPermission": "Hanya pembawa loot (<@{lootHolder}>), party leader (<@{leaderId}>) atau admin server yang bisa melakukan ini.",
-  "loot.edit.prompt": "✏️ Edit loot — daftar berisi **{count}/{max}** item. Mau ngapain?",
+  "loot.edit.prompt": "✏️ Edit loot & roster — daftar loot berisi **{count}/{max}** item. Mau ngapain?",
   "loot.edit.addButton": "Tambah loot",
   "loot.edit.removeButton": "Hapus loot",
   "loot.edit.addModalTitle": "Tambah loot",

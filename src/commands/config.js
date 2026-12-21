@@ -17,6 +17,8 @@ const {
   getDefaultPartyComp,
   setLocale,
   getLocale,
+  getPayoutReminder,
+  setPayoutReminder,
 } = require("../handlers/guildConfigManager");
 const { FACTORY_DEFAULT_ROLE_CAPS } = require("../handlers/partyManager");
 const { buildCompPanel } = require("../handlers/compPanel");
@@ -27,7 +29,9 @@ const {
   allTimeZones,
   parseReminderList,
   formatOffsets,
+  parseTimeInput,
 } = require("../handlers/shared/timeUtil");
+const { lastResetBefore } = require("../handlers/payoutReminderScheduler");
 const { t } = require("../i18n");
 
 function formatComp(roleCaps) {
@@ -107,6 +111,19 @@ module.exports = {
         .setDescription("Set when new parties remind their members before the start")
         .addStringOption((opt) =>
           opt.setName("times").setDescription("e.g. 1d, 2h, 30m, 5m — leave empty to go back to the built-in reminders")
+        )
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName("payout-reminder")
+        .setDescription("Remind loot holders to send the in-game mails for unpaid members (once per daily reset)")
+        .addBooleanOption((opt) => opt.setName("enabled").setDescription("Turn the reminder on or off"))
+        .addStringOption((opt) => opt.setName("time").setDescription("Daily mail reset time as HH:MM, e.g. 00:00 (default)"))
+        .addStringOption((opt) =>
+          opt.setName("timezone").setDescription("Zone of that reset time, e.g. GMT+8, SGT or Asia/Singapore (default)").setAutocomplete(true)
+        )
+        .addIntegerOption((opt) =>
+          opt.setName("mails").setDescription("Mails one character can send per reset (default 3)").setMinValue(1).setMaxValue(20)
         )
     ),
 
@@ -262,6 +279,50 @@ module.exports = {
       setDefaultReminders(interaction.guildId, minutes);
       return interaction.reply({
         content: t(interaction.guildId, "config.reminders.set", { list: formatOffsets(minutes) }),
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (sub === "payout-reminder") {
+      const guildId = interaction.guildId;
+      const patch = {};
+      const enabled = interaction.options.getBoolean("enabled");
+      const timeRaw = interaction.options.getString("time");
+      const zoneRaw = interaction.options.getString("timezone");
+      const mails = interaction.options.getInteger("mails");
+      const fail = (key, vars) => interaction.reply({ content: t(guildId, key, vars), flags: MessageFlags.Ephemeral });
+
+      if (timeRaw) {
+        const parsed = parseTimeInput(timeRaw);
+        if (!parsed) return fail("config.payoutReminder.badTime", { raw: timeRaw });
+        patch.hour = parsed.hour;
+        patch.minute = parsed.minute;
+      }
+      if (zoneRaw) {
+        const zone = resolveTimeZone(zoneRaw);
+        if (!zone) return fail("config.timezone.invalid", { input: zoneRaw });
+        patch.zone = zone;
+      }
+      if (mails != null) patch.mailsPerDay = mails;
+      if (enabled != null) patch.enabled = enabled;
+      // Changing when the reset happens (or switching on) restarts the count from the
+      // current reset, so nothing fires right away.
+      if (Object.keys(patch).length > 0) {
+        const before = getPayoutReminder(guildId);
+        const next = { ...before, ...patch };
+        if (patch.enabled || patch.hour != null || patch.minute != null || patch.zone) {
+          patch.lastReset = lastResetBefore(Date.now(), next);
+        }
+        setPayoutReminder(guildId, patch);
+      }
+      const cfg = getPayoutReminder(guildId);
+      const pad = (n) => String(n).padStart(2, "0");
+      return interaction.reply({
+        content: t(guildId, cfg.enabled ? "config.payoutReminder.on" : "config.payoutReminder.off", {
+          time: `${pad(cfg.hour)}:${pad(cfg.minute)}`,
+          zone: cfg.zone,
+          mails: String(cfg.mailsPerDay),
+        }),
         flags: MessageFlags.Ephemeral,
       });
     }

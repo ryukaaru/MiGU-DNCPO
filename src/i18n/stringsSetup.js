@@ -104,6 +104,30 @@ const en = {
   "setup.summary.desc":
     "**Language:** {language}\n**Time zone:** {tz}\n**Default party:** {comp}\n**Salary channel:** {channel}\n**Default reminders:** {reminders}\n**Job customization:** {jobs}\n\nChange anything later with `/config`, or run `/setup` again.",
   "setup.done": "✅ Setup finished. Have fun raiding!",
+  // ---- loot & roster edit ----
+  "loot.roster.addButton": "Add member",
+  "loot.roster.removeButton": "Remove member",
+  "loot.roster.full": "The roster can hold at most {max} members.",
+  "loot.roster.empty": "The roster is empty.",
+  "loot.roster.userPrompt": "Who should be added to the roster?",
+  "loot.roster.userPlaceholder": "Pick a member",
+  "loot.roster.isBot": "A bot can't be added to the roster.",
+  "loot.roster.already": "<@{userId}> is already on the roster.",
+  "loot.roster.rolePrompt": "Which role did <@{userId}> play?",
+  "loot.roster.rolePlaceholder": "Pick a role",
+  "loot.roster.noRole": "No role (just a number)",
+  "loot.roster.roleGone": "That role no longer exists. Try again.",
+  "loot.roster.added": "✅ Added <@{userId}> to the roster as **{code}**. They can now be marked paid and get a share.",
+  "loot.roster.removePrompt": "Who should be removed from the roster? You can pick several.",
+  "loot.roster.removePlaceholder": "Pick members to remove",
+  "loot.roster.paidTag": "Already marked paid",
+  "loot.roster.removed": "🚪 Removed from the roster: {names}",
+  // ---- payout (mail) reminders ----
+  "config.payoutReminder.badTime": "I couldn't read the time \"{raw}\". Use `HH:MM`, e.g. `00:00` or `05:00`.",
+  "config.payoutReminder.on": "✅ Payout reminder is **on**. At every daily mail reset (**{time}**, `{zone}`) the loot holder is pinged in each open loot thread with up to **{mails}** unpaid members to mail. The first message comes at the next reset.",
+  "config.payoutReminder.off": "🔕 Payout reminder is **off**. (Reset time **{time}** `{zone}`, **{mails}** mails per reset — change with `/config payout-reminder`.)",
+  "payoutReminder.messageMore": "📬 <@{holder}> mail reset! Today you can send **{count}** payout mail(s):\n{list}\n\nStill unpaid after this: **{left}** (about {resets} more reset(s)). Mark them with the **Mark paid** button on the payout table.",
+  "payoutReminder.messageLast": "📬 <@{holder}> mail reset! Today you can send the last **{count}** payout mail(s):\n{list}\n\nMark them with the **Mark paid** button on the payout table when done.",
 };
 
 const id = {
@@ -208,6 +232,30 @@ const id = {
   "setup.summary.desc":
     "**Bahasa:** {language}\n**Zona waktu:** {tz}\n**Party default:** {comp}\n**Channel gaji:** {channel}\n**Pengingat default:** {reminders}\n**Kustomisasi job:** {jobs}\n\nUbah apa pun nanti lewat `/config`, atau jalankan `/setup` lagi.",
   "setup.done": "✅ Setup selesai. Selamat raid!",
+  // ---- loot & roster edit ----
+  "loot.roster.addButton": "Tambah member",
+  "loot.roster.removeButton": "Hapus member",
+  "loot.roster.full": "Roster maksimal berisi {max} member.",
+  "loot.roster.empty": "Roster masih kosong.",
+  "loot.roster.userPrompt": "Siapa yang mau ditambahkan ke roster?",
+  "loot.roster.userPlaceholder": "Pilih member",
+  "loot.roster.isBot": "Bot tidak bisa ditambahkan ke roster.",
+  "loot.roster.already": "<@{userId}> sudah ada di roster.",
+  "loot.roster.rolePrompt": "<@{userId}> bermain sebagai role apa?",
+  "loot.roster.rolePlaceholder": "Pilih role",
+  "loot.roster.noRole": "Tanpa role (nomor saja)",
+  "loot.roster.roleGone": "Role itu sudah tidak ada. Coba lagi.",
+  "loot.roster.added": "✅ <@{userId}> ditambahkan ke roster sebagai **{code}**. Dia sekarang bisa ditandai lunas dan ikut dihitung dalam pembagian.",
+  "loot.roster.removePrompt": "Siapa yang mau dihapus dari roster? Boleh pilih beberapa.",
+  "loot.roster.removePlaceholder": "Pilih member yang dihapus",
+  "loot.roster.paidTag": "Sudah ditandai lunas",
+  "loot.roster.removed": "🚪 Dihapus dari roster: {names}",
+  // ---- payout (mail) reminders ----
+  "config.payoutReminder.badTime": "Jam \"{raw}\" tidak terbaca. Pakai format `HH:MM`, misalnya `00:00` atau `05:00`.",
+  "config.payoutReminder.on": "✅ Pengingat payout **aktif**. Setiap reset mail harian (**{time}**, `{zone}`) loot holder di-ping di tiap thread loot yang masih terbuka, berisi maksimal **{mails}** member yang belum dibayar untuk dikirimi mail. Pesan pertama muncul di reset berikutnya.",
+  "config.payoutReminder.off": "🔕 Pengingat payout **mati**. (Reset mail **{time}** `{zone}`, **{mails}** mail per reset — ubah lewat `/config payout-reminder`.)",
+  "payoutReminder.messageMore": "📬 <@{holder}> mail sudah reset! Hari ini kamu bisa mengirim **{count}** mail payout:\n{list}\n\nMasih belum dibayar setelah ini: **{left}** (sekitar {resets} reset lagi). Tandai yang sudah dikirim dengan tombol **Tandai dibayar** di tabel payout.",
+  "payoutReminder.messageLast": "📬 <@{holder}> mail sudah reset! Hari ini kamu bisa mengirim **{count}** mail payout terakhir:\n{list}\n\nTandai dengan tombol **Tandai dibayar** di tabel payout setelah dikirim.",
 };
 
 module.exports = { en, id };

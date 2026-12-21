@@ -5,6 +5,9 @@
 //   /owner jobs-list                servers where /job is unlocked / customized
 //   /owner jobs-reset   server_id   wipe a server's custom jobs (back to built-in list)
 //   /owner announce     message     post an announcement (preview first, one channel per server)
+//   /owner status                   health check: uptime, ping, servers, parties, backups, machine
+//   /owner backup-now               back up data/ right now
+//   /owner backup-dm    enabled     also DM the owner a copy of each backup (on/off)
 //
 // Anyone else who somehow runs it is turned away. Replies are always private.
 
@@ -12,6 +15,8 @@ const { SlashCommandBuilder, MessageFlags, PermissionFlagsBits } = require("disc
 const { isOwner, isJobAllowed, listAllowedGuilds, allowJobs, denyJobs } = require("../handlers/botAccess");
 const { isCustomized, resetJobs, getRoles } = require("../handlers/jobManager");
 const { startAnnounce } = require("../handlers/announce");
+const { buildStatus } = require("../handlers/botStatus");
+const { runBackup, setBackupDm, isBackupDmOn } = require("../handlers/backupManager");
 
 const serverIdOption = (opt) =>
   opt.setName("server_id").setDescription("Server ID (start typing to pick from servers the bot is in)").setRequired(true).setAutocomplete(true);
@@ -42,6 +47,14 @@ module.exports = {
     .addSubcommand((sub) => sub.setName("jobs-list").setDescription("Servers with /job unlocked or custom jobs"))
     .addSubcommand((sub) =>
       sub.setName("jobs-reset").setDescription("Wipe a server's custom jobs").addStringOption(serverIdOption)
+    )
+    .addSubcommand((sub) => sub.setName("status").setDescription("Bot health: uptime, ping, servers, parties, backups"))
+    .addSubcommand((sub) => sub.setName("backup-now").setDescription("Back up the data folder right now"))
+    .addSubcommand((sub) =>
+      sub
+        .setName("backup-dm")
+        .setDescription("Turn DM copies of each backup on or off (the local backup always runs)")
+        .addBooleanOption((opt) => opt.setName("enabled").setDescription("Send a copy to the owner's DM").setRequired(true))
     )
     .addSubcommand((sub) =>
       sub
@@ -92,6 +105,30 @@ module.exports = {
     const sub = interaction.options.getSubcommand();
 
     if (sub === "announce") return startAnnounce(interaction);
+
+    if (sub === "status") return reply(buildStatus(client));
+
+    if (sub === "backup-dm") {
+      const on = interaction.options.getBoolean("enabled");
+      setBackupDm(on);
+      return reply(
+        on
+          ? "🔔 Salinan backup sekarang juga dikirim ke DM owner. Backup ke folder `data/backup/` tetap selalu jalan."
+          : "🔕 Kiriman ke DM dimatikan. Backup ke folder `data/backup/` tetap selalu jalan."
+      );
+    }
+
+    if (sub === "backup-now") {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const result = await runBackup(client, { reason: "manual" });
+      if (!result.ok) return interaction.editReply(`❌ Backup gagal: ${result.error}`);
+      const dm = !isBackupDmOn()
+        ? "DM: mati"
+        : result.dm?.sent
+          ? `DM: terkirim ke ${result.dm.sent} owner`
+          : `DM: tidak terkirim (${result.dm?.skipped ?? "alasan tidak diketahui"})`;
+      return interaction.editReply(`✅ Backup selesai: ${result.files} file → \`data/backup/${result.name}\`\n${dm}`);
+    }
 
     if (sub === "jobs-list") {
       const ids = new Set([...listAllowedGuilds(), ...client.guilds.cache.filter((g) => isCustomized(g.id)).keys()]);
