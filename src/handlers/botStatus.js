@@ -60,7 +60,7 @@ function buildStatus(client) {
     `**🟢 Status bot** — ${client.user?.tag ?? "bot"}${pkg.version ? ` v${pkg.version}` : ""}`,
     "",
     `**Bot**`,
-    `• Uptime: ${formatDuration(process.uptime() * 1000)}`,
+    `• Uptime: ${formatDuration(process.uptime() * 1000)} (process ${process.pid})`,
     `• Ping Discord: ${ping >= 0 ? `${ping} ms` : "belum tersedia"}`,
     `• Server: ${client.guilds.cache.size}`,
     `• Memori bot: ${mb(mem.rss)} (heap ${mb(mem.heapUsed)})`,

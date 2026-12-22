@@ -10,6 +10,19 @@ const { startBackupScheduler } = require("./handlers/backupManager");
 const { startPayoutReminderScheduler } = require("./handlers/payoutReminderScheduler");
 const { welcomeNewGuild } = require("./handlers/setupWizard");
 const { t } = require("./i18n");
+const { acquireInstanceLock } = require("./handlers/instanceLock");
+const { DATA_DIR } = require("./handlers/shared/jsonStore");
+
+// Refuse to run next to another copy of the bot on this computer (see instanceLock.js).
+const lock = acquireInstanceLock(DATA_DIR);
+if (!lock.ok) {
+  console.error(
+    `❌ Another copy of the bot is already running on this computer (process ${lock.pid}).\n` +
+      `   Two copies answer every button twice and show outdated tables.\n` +
+      `   Stop it first (kill ${lock.pid}), then start the bot again.`
+  );
+  process.exit(1);
+}
 
 // Status shown under the bot's name: "Playing Dragon Nest Classic Command ..."
 const PRESENCE = {
@@ -48,7 +61,7 @@ for (const file of fs.readdirSync(commandsPath).filter((f) => f.endsWith(".js"))
 }
 
 client.once("ready", () => {
-  console.log(`✅ Logged in as ${client.user.tag}`);
+  console.log(`✅ Logged in as ${client.user.tag} (process ${process.pid})`);
   applyPresence();
   setInterval(applyPresence, 15 * 60 * 1000).unref();
   // Re-arm any thread auto-close timers that were pending before a restart.
