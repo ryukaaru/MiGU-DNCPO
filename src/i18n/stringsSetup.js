@@ -128,6 +128,10 @@ const en = {
   "config.payoutReminder.off": "🔕 Payout reminder is **off**. (Reset time **{time}** `{zone}`, **{mails}** mails per reset — change with `/config payout-reminder`.)",
   "payoutReminder.messageMore": "📬 <@{holder}> mail reset! Today you can send **{count}** payout mail(s):\n{list}\n\nStill unpaid after this: **{left}** (about {resets} more reset(s)). Mark them with the **Mark paid** button on the payout table.",
   "payoutReminder.messageLast": "📬 <@{holder}> mail reset! Today you can send the last **{count}** payout mail(s):\n{list}\n\nMark them with the **Mark paid** button on the payout table when done.",
+  // ---- refresh buttons & pick-class safety ----
+  "common.refreshButton": "Refresh",
+  "party.pickclass.failed": "Couldn't join: that role is no longer part of this party. Press **Refresh** on the party message and try again.",
+  "party.pickclass.tableStale": "⚠️ Your spot is saved, but I couldn't update the party table (check that I can view and edit messages in this channel). Press 🔄 **Refresh** on the party message.",
 };
 
 const id = {
@@ -256,6 +260,10 @@ const id = {
   "config.payoutReminder.off": "🔕 Pengingat payout **mati**. (Reset mail **{time}** `{zone}`, **{mails}** mail per reset — ubah lewat `/config payout-reminder`.)",
   "payoutReminder.messageMore": "📬 <@{holder}> mail sudah reset! Hari ini kamu bisa mengirim **{count}** mail payout:\n{list}\n\nMasih belum dibayar setelah ini: **{left}** (sekitar {resets} reset lagi). Tandai yang sudah dikirim dengan tombol **Tandai dibayar** di tabel payout.",
   "payoutReminder.messageLast": "📬 <@{holder}> mail sudah reset! Hari ini kamu bisa mengirim **{count}** mail payout terakhir:\n{list}\n\nTandai dengan tombol **Tandai dibayar** di tabel payout setelah dikirim.",
+  // ---- refresh buttons & pick-class safety ----
+  "common.refreshButton": "Segarkan",
+  "party.pickclass.failed": "Gagal bergabung: role itu sudah tidak ada di party ini. Tekan **Segarkan** di pesan party lalu coba lagi.",
+  "party.pickclass.tableStale": "⚠️ Slotmu sudah tersimpan, tapi tabel party tidak bisa diperbarui (pastikan bot bisa melihat dan mengedit pesan di channel ini). Tekan 🔄 **Segarkan** di pesan party.",
 };
 
 module.exports = { en, id };

@@ -259,13 +259,27 @@ async function handlePickClass(interaction, parts) {
       components: [],
     });
   }
+  // Anything other than a real join (the role no longer exists in this party,
+  // the party is gone ...) must not be reported as "Joined".
+  if (result !== "joined") {
+    return interaction.update({
+      content: t(interaction.guildId, "party.pickclass.failed"),
+      components: [],
+    });
+  }
 
-  await refreshPartyMessage(interaction.client, party, interaction.guildId);
+  let tableUpdated = true;
+  try {
+    await refreshPartyMessage(interaction.client, party, interaction.guildId);
+  } catch (err) {
+    tableUpdated = false; // already logged; the join itself is saved
+  }
+  const confirm = t(interaction.guildId, "party.pickclass.confirm", {
+    subclass,
+    role: getRoleLabel(interaction.guildId, roleKey),
+  });
   return interaction.update({
-    content: t(interaction.guildId, "party.pickclass.confirm", {
-      subclass,
-      role: getRoleLabel(interaction.guildId, roleKey),
-    }),
+    content: tableUpdated ? confirm : `${confirm}\n${t(interaction.guildId, "party.pickclass.tableStale")}`,
     components: [],
   });
 }

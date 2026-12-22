@@ -126,6 +126,11 @@ async function buildPayoutPayload(interaction, record, recapMessageId) {
       .setEmoji(closePending ? "🔓" : "🔒")
       .setStyle(closePending ? ButtonStyle.Success : ButtonStyle.Secondary),
     new ButtonBuilder()
+      .setCustomId(`party:payoutrefresh:${recapMessageId}`)
+      .setLabel(t(guildId, "common.refreshButton"))
+      .setEmoji("🔄")
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
       .setCustomId(`party:deletelootbtn:${recapMessageId}`)
       .setLabel(t(guildId, "loot.buttons.delete"))
       .setEmoji("🗑️")

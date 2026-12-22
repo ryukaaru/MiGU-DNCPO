@@ -297,6 +297,11 @@ function buildLootButtons(recapMessageId, record, guildId) {
         .setCustomId(`party:changeholderbtn:${recapMessageId}`)
         .setLabel(L("loot.buttons.changeHolder"))
         .setEmoji("👑")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`party:lootrefresh:${recapMessageId}`)
+        .setLabel(L("common.refreshButton"))
+        .setEmoji("🔄")
         .setStyle(ButtonStyle.Secondary)
     ),
   ];

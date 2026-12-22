@@ -132,6 +132,11 @@ function buildPartyButtons(party, guildId) {
         .setCustomId("party:edit")
         .setLabel(t(guildId, "party.buttons.edit"))
         .setEmoji("✏️")
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId("party:refresh")
+        .setLabel(t(guildId, "common.refreshButton"))
+        .setEmoji("🔄")
         .setStyle(ButtonStyle.Secondary)
     )
   );

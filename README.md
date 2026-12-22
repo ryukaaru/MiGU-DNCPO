@@ -56,6 +56,13 @@ no typing required to sign up.
 - `/party recall` — repost a party's listing if it's gotten buried in chat
   (deletes the old message, keeps the same roster).
 
+**🔄 Refresh** — the party message, the loot recap and the payout table each
+have a Refresh button. It redraws the table from the saved data, for the rare
+case where Discord shows an old version. Anyone can press it and it changes
+nothing. If the bot can't edit the party message (e.g. missing "View Channel" /
+"Read Message History" / "Send Messages" permission in that channel), the
+person who picked a class is warned and the reason is written to the console.
+
 ### Finishing a run & loot tracking
 Clicking **Finish** (leader or admin only) walks through:
 1. Pick who's holding the loot

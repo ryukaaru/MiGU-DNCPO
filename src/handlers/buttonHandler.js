@@ -6,6 +6,7 @@ const { getParty, joinRole, removeMember } = require("./partyManager");
 const { buildPartyEmbed, buildPartyButtons } = require("./uiBuilders");
 const { hasSubclasses } = require("./jobManager");
 const { buildSubclassPrompt } = require("./shared/classPicker");
+const { handlePartyRefresh, handleLootRefresh, handlePayoutRefresh } = require("./refreshActions");
 const { t } = require("../i18n");
 
 const {
@@ -87,6 +88,8 @@ const LOOT_BUTTON_ACTIONS = {
   deletelootconfirm: handleDeleteLootConfirm,
   changeholderbtn: handleChangeHolderBtn,
   lootedit: handleLootEditBtn,
+  lootrefresh: handleLootRefresh,
+  payoutrefresh: handlePayoutRefresh,
   lootadd: handleLootAddBtn,
   lootchange: handleLootChangeBtn,
   lootremove: handleLootRemoveBtn,
@@ -109,6 +112,7 @@ const PARTY_BUTTON_ACTIONS = {
   disband: handleDisband,
   edit: handleEdit,
   remind: handleRemindBtn,
+  refresh: handlePartyRefresh,
 };
 
 // Buttons inside the ephemeral reminder panel: they carry the party's message
