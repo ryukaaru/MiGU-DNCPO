@@ -5,6 +5,7 @@ const { isLeaderOrAdmin } = require("../shared/permissions");
 const { createLoot } = require("../lootManager");
 const { getLootChannelFor } = require("../guildConfigManager");
 const { buildLootRecapEmbed, buildLootButtons } = require("../loot/lootUiBuilders");
+const { splitMessage } = require("../shared/discordLimits");
 const { t } = require("../../i18n");
 
 // Builds the loot thread's name in the requested format:
@@ -87,7 +88,7 @@ async function handleFinishModalSubmit(interaction) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   const threadName = buildFinishThreadName(party.activity, dateCleared, lootHolderName);
-  const mentions = Array.from(memberIds).map((id) => `<@${id}>`).join(" ");
+  const mentionParts = splitMessage(Array.from(memberIds).map((id) => `<@${id}>`).join(" "));
 
   // One loot item per line, blank lines dropped — this becomes the list
   // of options in the Sold dropdown, in the same order shown in the embed.
@@ -143,7 +144,7 @@ async function handleFinishModalSubmit(interaction) {
     if (isForum) {
       thread = await threadChannel.threads.create({
         name: threadName,
-        message: { content: mentions, embeds: [recapEmbed] },
+        message: { content: mentionParts[0], embeds: [recapEmbed] },
         reason: `Loot thread for finished party: ${party.activity}`,
       });
     } else {
@@ -174,11 +175,12 @@ async function handleFinishModalSubmit(interaction) {
   let recapMessage;
   if (isForum) {
     recapMessage = await thread.fetchStarterMessage();
+    for (const content of mentionParts.slice(1)) await thread.send({ content });
   } else {
-    recapMessage = await thread.send({
-      content: mentions, // kept as plain content so it actually pings — mentions inside embeds don't notify
-      embeds: [recapEmbed],
-    });
+    // Mentions stay as plain content so they actually ping (mentions inside
+    // embeds don't notify). The recap goes with the last part.
+    for (const content of mentionParts.slice(0, -1)) await thread.send({ content });
+    recapMessage = await thread.send({ content: mentionParts.at(-1), embeds: [recapEmbed] });
   }
 
   // Now that we know the recap message's ID, register the loot record

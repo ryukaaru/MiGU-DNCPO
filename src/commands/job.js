@@ -31,8 +31,10 @@ const {
   editRole,
   removeRole,
   resetJobs,
+  newestFirst,
 } = require("../handlers/jobManager");
 const { getDefaultPartyComp, setDefaultPartyComp } = require("../handlers/guildConfigManager");
+const { menuRows } = require("../handlers/shared/discordLimits");
 const { t } = require("../i18n");
 const { isOwner, isJobAllowed } = require("../handlers/botAccess");
 
@@ -49,7 +51,54 @@ function formatComp(guildId, comp) {
   return parts.length > 0 ? parts.join(", ") : "—";
 }
 
+// Same rule for the command and its menus: the bot owner, or an admin of a
+// server the owner unlocked. Returns the refusal message key, or null.
+async function refusalKey(interaction) {
+  const guildId = interaction.guildId;
+  if (!guildId) return "job.adminOnly";
+  if (await isOwner(interaction.client, interaction.user.id)) return null;
+  if (!isJobAllowed(guildId)) return "job.locked";
+  if (!interaction.member?.permissions?.has(PermissionFlagsBits.Administrator)) return "job.adminOnly";
+  return null;
+}
+
+// The menus of `/job remove-class` without a name. They are built from the
+// saved list every time, so a class added a second ago is always there.
+function buildRemoveClassMenu(guildId, roleKey) {
+  const role = getRole(guildId, roleKey);
+  const classes = role?.classes ?? [];
+  const label = getRoleLabel(guildId, roleKey);
+  if (classes.length === 0) return { content: t(guildId, "job.removeClass.empty", { role: label }), components: [] };
+  return {
+    content: t(guildId, "job.removeClass.pick", { role: label }),
+    components: menuRows(
+      `party:jobrm:${roleKey}`,
+      classes.map((c) => ({ label: c, value: c })),
+      t(guildId, "job.removeClass.placeholder"),
+      { multi: true }
+    ),
+  };
+}
+
+// customId: party:jobrm:<roleKey>:<page>
+async function handleRemoveClassSelect(interaction, parts) {
+  const guildId = interaction.guildId;
+  const roleKey = parts[2];
+  const refused = await refusalKey(interaction);
+  if (refused) return interaction.update({ content: t(guildId, refused), components: [] });
+
+  const label = getRoleLabel(guildId, roleKey);
+  const removed = interaction.values.map((name) => removeClass(guildId, roleKey, name)).filter(Boolean);
+  const done = removed.length
+    ? t(guildId, "job.removeClass.removed", { name: removed.join(", "), role: label })
+    : t(guildId, "job.removeClass.notFound", { name: interaction.values.join(", "), role: label });
+  const menu = buildRemoveClassMenu(guildId, roleKey);
+  // Keep the refreshed menu open so more classes can be removed.
+  return interaction.update({ content: `${done.slice(0, 1500)}\n\n${menu.content}`, components: menu.components });
+}
+
 module.exports = {
+  handleRemoveClassSelect,
   data: new SlashCommandBuilder()
     .setName("job")
     .setDescription("Manage the roles and classes used by parties on this server")
@@ -82,7 +131,7 @@ module.exports = {
           opt.setName("role").setDescription("Which role").setRequired(true).setAutocomplete(true)
         )
         .addStringOption((opt) =>
-          opt.setName("name").setDescription("Class to remove").setRequired(true).setAutocomplete(true)
+          opt.setName("name").setDescription("Class to remove (leave empty to pick from a menu)").setAutocomplete(true)
         )
     )
     .addSubcommand((sub) =>
@@ -161,7 +210,7 @@ module.exports = {
     // remove-class -> "name": suggest the classes of the role picked above.
     if (focused.name === "name") {
       const role = findRole(guildId, interaction.options.getString("role"));
-      const choices = (role?.classes ?? [])
+      const choices = newestFirst(role?.classes ?? [])
         .filter((c) => c.toLowerCase().includes(query))
         .slice(0, 25)
         .map((c) => ({ name: c, value: c }));
@@ -179,13 +228,8 @@ module.exports = {
     // The bot owner can always manage jobs. Everyone else needs BOTH:
     // the owner has unlocked this server (/owner jobs-allow) AND they are a
     // server admin (defense in depth — see the same check in /config).
-    if (!guildId) return reply("job.adminOnly");
-    if (!(await isOwner(interaction.client, interaction.user.id))) {
-      if (!isJobAllowed(guildId)) return reply("job.locked");
-      if (!interaction.member?.permissions?.has(PermissionFlagsBits.Administrator)) {
-        return reply("job.adminOnly");
-      }
-    }
+    const refused = await refusalKey(interaction);
+    if (refused) return reply(refused);
 
     const sub = interaction.options.getSubcommand();
 
@@ -246,7 +290,10 @@ module.exports = {
     if (sub === "remove-class") {
       const role = await needRole("role");
       if (!role) return;
-      const name = interaction.options.getString("name").trim();
+      const name = interaction.options.getString("name")?.trim();
+      if (!name) {
+        return interaction.reply({ ...buildRemoveClassMenu(guildId, role.key), flags: MessageFlags.Ephemeral });
+      }
       const label = getRoleLabel(guildId, role.key);
       const removed = removeClass(guildId, role.key, name);
       return removed

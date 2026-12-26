@@ -16,6 +16,7 @@
 
 const { getAllParties, markRemindersSent, getAllMemberIds } = require("./partyManager");
 const { formatOffset } = require("./shared/timeUtil");
+const { splitMessage, mentionedIds } = require("./shared/discordLimits");
 const { t } = require("../i18n");
 
 const SWEEP_MS = 30_000;
@@ -35,17 +36,22 @@ async function sendReminder(client, party, guildId) {
   const channel = await client.channels.fetch(party.channelId);
   const ids = [...new Set([party.leaderId, ...getAllMemberIds(party)])];
   const ts = Math.floor(party.startAt / 1000);
-  await channel.send({
-    content: t(guildId, "party.remind.message", {
+  const parts = splitMessage(
+    t(guildId, "party.remind.message", {
       activity: party.activity,
       relative: `<t:${ts}:R>`,
       clock: `<t:${ts}:t>`,
       mentions: ids.map((id) => `<@${id}>`).join(" "),
-    }),
-    // Ping only the party's people — never @everyone or roles.
-    allowedMentions: { users: ids },
-    reply: { messageReference: party.messageId, failIfNotExists: false },
-  });
+    })
+  );
+  for (const [i, content] of parts.entries()) {
+    await channel.send({
+      content,
+      // Ping only the party's people — never @everyone or roles.
+      allowedMentions: { users: mentionedIds(content) },
+      ...(i === 0 ? { reply: { messageReference: party.messageId, failIfNotExists: false } } : {}),
+    });
+  }
 }
 
 async function processParty(client, party, now) {

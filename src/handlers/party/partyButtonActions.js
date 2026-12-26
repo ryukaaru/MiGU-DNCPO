@@ -11,6 +11,7 @@ const { getRoleLabel } = require("../jobManager");
 const { isLeaderOrAdmin } = require("../shared/permissions");
 const { getTimezone } = require("../guildConfigManager");
 const { dateInputValue, hourInputValue } = require("../shared/timeUtil");
+const { menuRows, fetchUsernames } = require("../shared/discordLimits");
 const { t } = require("../../i18n");
 
 // Opens a modal for composing a party-wide ping message. Usable by any
@@ -87,18 +88,16 @@ async function handleKick(interaction, party) {
     });
   }
 
+  // Looking up many names can take more than Discord's 3 seconds.
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const names = await fetchUsernames(interaction.client, getAllMemberIds(party));
+
   const options = [];
   for (const [roleKey, role] of Object.entries(party.roles)) {
     for (const member of role.members) {
       if (member.userId === party.leaderId) continue; // leader can't kick themselves this way
 
-      let username = member.userId;
-      try {
-        const user = await interaction.client.users.fetch(member.userId);
-        username = user.username;
-      } catch (err) {
-        // If the fetch fails for some reason, fall back to showing the raw ID.
-      }
+      const username = names.get(member.userId);
 
       const roleLabel = getRoleLabel(interaction.guildId, roleKey);
       const label = member.subclass
@@ -109,21 +108,12 @@ async function handleKick(interaction, party) {
   }
 
   if (options.length === 0) {
-    return interaction.reply({
-      content: t(interaction.guildId, "party.kick.nobodyToKick"),
-      flags: MessageFlags.Ephemeral,
-    });
+    return interaction.editReply({ content: t(interaction.guildId, "party.kick.nobodyToKick") });
   }
 
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId(`party:kickselect:${party.messageId}`)
-    .setPlaceholder(t(interaction.guildId, "party.kick.placeholder"))
-    .addOptions(options.slice(0, 25)); // Discord select menus cap at 25 options
-
-  return interaction.reply({
+  return interaction.editReply({
     content: t(interaction.guildId, "party.kick.prompt"),
-    components: [new ActionRowBuilder().addComponents(menu)],
-    flags: MessageFlags.Ephemeral,
+    components: menuRows(`party:kickselect:${party.messageId}`, options, t(interaction.guildId, "party.kick.placeholder")),
   });
 }
 
@@ -140,28 +130,16 @@ async function handleFinish(interaction, party) {
   const memberIds = new Set(getAllMemberIds(party));
   memberIds.add(party.leaderId);
 
-  const options = [];
-  for (const id of memberIds) {
-    let username = id;
-    try {
-      const user = await interaction.client.users.fetch(id);
-      username = user.username;
-    } catch (err) {
-      // If the fetch fails for some reason, fall back to showing the raw ID.
-    }
-    const label = id === party.leaderId ? `👑 ${username}` : username;
-    options.push({ label: label.slice(0, 100), value: id });
-  }
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const names = await fetchUsernames(interaction.client, [...memberIds]);
+  const options = [...memberIds].map((id) => {
+    const label = id === party.leaderId ? `👑 ${names.get(id)}` : names.get(id);
+    return { label: label.slice(0, 100), value: id };
+  });
 
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId(`party:finishholder:${party.messageId}`)
-    .setPlaceholder(t(interaction.guildId, "party.finish.holderPlaceholder"))
-    .addOptions(options.slice(0, 25)); // Discord select menus cap at 25 options
-
-  return interaction.reply({
+  return interaction.editReply({
     content: t(interaction.guildId, "party.finish.holderPrompt"),
-    components: [new ActionRowBuilder().addComponents(menu)],
-    flags: MessageFlags.Ephemeral,
+    components: menuRows(`party:finishholder:${party.messageId}`, options, t(interaction.guildId, "party.finish.holderPlaceholder")),
   });
 }
 

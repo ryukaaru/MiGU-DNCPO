@@ -16,8 +16,11 @@ function persist() {
   store.save(() => Object.fromEntries(parties));
 }
 
-// Max slots for a public / voice-lobby party (one full Dragon Nest party).
-const PUBLIC_MAX_SLOTS = 8;
+// Public / voice parties: 8 slots unless changed (/config party-create or the
+// `slots` option), up to 99 — the largest user limit of a voice channel.
+// 99 is also the cap for the total slots of a standard party.
+const PUBLIC_DEFAULT_SLOTS = 8;
+const PARTY_MAX_SLOTS = 99;
 
 // roleCaps: { tank: 1, healer: 1, ... } — any role with cap 0 is simply
 // omitted from party.roles, so it never shows up as a joinable slot.
@@ -232,7 +235,8 @@ function getAllMemberIds(party) {
 module.exports = {
   getRoleLabel,
   FACTORY_DEFAULT_ROLE_CAPS,
-  PUBLIC_MAX_SLOTS,
+  PUBLIC_DEFAULT_SLOTS,
+  PARTY_MAX_SLOTS,
   createParty,
   getParty,
   getAllParties,

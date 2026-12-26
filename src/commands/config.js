@@ -22,6 +22,7 @@ const {
 } = require("../handlers/guildConfigManager");
 const { FACTORY_DEFAULT_ROLE_CAPS } = require("../handlers/partyManager");
 const { buildCompPanel } = require("../handlers/compPanel");
+const { buildPartyCreatePanel } = require("../handlers/partyCreateConfig");
 const {
   TIMEZONE_PRESETS,
   MAX_REMINDERS,
@@ -66,6 +67,11 @@ module.exports = {
         .addUserOption((opt) =>
           opt.setName("user").setDescription("Remove only this person's own loot channel (leave empty for the server default)")
         )
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName("party-create")
+        .setDescription("All defaults for /party create: slots, roles, nest type, note, reminders")
     )
     .addSubcommand((sub) =>
       sub
@@ -192,6 +198,10 @@ module.exports = {
         content: t(interaction.guildId, "config.clearLootChannel.confirm"),
         flags: MessageFlags.Ephemeral,
       });
+    }
+
+    if (sub === "party-create") {
+      return interaction.reply({ ...buildPartyCreatePanel(interaction.guildId), flags: MessageFlags.Ephemeral });
     }
 
     if (sub === "set-default-party") {

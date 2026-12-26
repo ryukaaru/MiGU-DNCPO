@@ -17,6 +17,7 @@ const {
   hourInputValue,
   SCHEDULE_ERROR_KEYS,
 } = require("../shared/timeUtil");
+const { splitMessage } = require("../shared/discordLimits");
 const { t } = require("../../i18n");
 
 // customId format: party:pingmodal:<messageId>
@@ -43,14 +44,16 @@ async function handlePingModalSubmit(interaction, parts) {
   const memberIds = getAllMemberIds(party);
   const mentions = memberIds.map((id) => `<@${id}>`).join(" ");
 
-  return interaction.reply({
-    content: t(interaction.guildId, "party.ping.broadcast", {
+  const [first, ...rest] = splitMessage(
+    t(interaction.guildId, "party.ping.broadcast", {
       username: interaction.user.username,
       activity: party.activity,
       message,
       mentions,
-    }),
-  });
+    })
+  );
+  await interaction.reply({ content: first });
+  for (const content of rest) await interaction.followUp({ content });
 }
 
 // customId format: party:editmodal:<messageId>

@@ -1,5 +1,6 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require("discord.js");
 const { getStampPrice, getTaxRate } = require("../lootManager");
+const { rosterFields } = require("../shared/discordLimits");
 const { t } = require("../../i18n");
 
 // Gold has two decimals: 1 gold = 100 silver, so "1000 gold 52 silver" is
@@ -211,18 +212,31 @@ function buildLootRecapEmbed(record, guildId) {
   );
 
   const roster = record.roster ?? [];
+  const summaryLines = buildSummaryLines(computeLootSummary(record), guildId);
+  const summaryField = { name: t(guildId, "loot.embed.summaryFieldName"), value: summaryLines.join("\n"), inline: false };
+
   if (roster.length > 0) {
     const maxCodeLength = Math.max(...roster.map((e) => e.code.length));
-    const rosterLines = roster.map((e) => {
-      const value = e.subclass ? `${e.subclass} <@${e.userId}>` : `<@${e.userId}>`;
-      const stampText = e.stamp != null ? ` — 🎟️ ${e.stamp}` : "";
-      return `${e.code.padEnd(maxCodeLength)} : ${value}${e.paid ? " ✅" : ""}${stampText}`;
-    });
-    embed.addFields({ name: t(guildId, "loot.embed.stampFieldName"), value: rosterLines.join("\n"), inline: false });
+    const buildFields = (withClass) =>
+      rosterFields(
+        roster.map((e) => {
+          const value = withClass && e.subclass ? `${e.subclass} <@${e.userId}>` : `<@${e.userId}>`;
+          const stampText = e.stamp != null ? ` — 🎟️ ${e.stamp}` : "";
+          return `${e.code.padEnd(maxCodeLength)} : ${value}${e.paid ? " ✅" : ""}${stampText}`;
+        }),
+        t(guildId, "loot.embed.stampFieldName")
+      );
+    // A whole embed holds 6000 characters: a very big roster drops class names.
+    const rest = (embed.data.title?.length ?? 0) + (embed.data.description?.length ?? 0) + summaryField.value.length + 200;
+    let fields = buildFields(true);
+    if (rest + fields.reduce((n, f) => n + f.value.length, 0) > 6000) fields = buildFields(false);
+    // Still too big (many long item names): shorten the item list on screen.
+    const over = rest + fields.reduce((n, f) => n + f.value.length, 0) - 6000;
+    if (over > 0) embed.setDescription(`${embed.data.description.slice(0, -(over + 1))}…`);
+    embed.addFields(...fields);
   }
 
-  const summaryLines = buildSummaryLines(computeLootSummary(record), guildId);
-  embed.addFields({ name: t(guildId, "loot.embed.summaryFieldName"), value: summaryLines.join("\n"), inline: false });
+  embed.addFields(summaryField);
 
   return embed;
 }

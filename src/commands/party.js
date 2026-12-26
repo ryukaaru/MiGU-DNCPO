@@ -6,14 +6,16 @@ const {
   joinRole,
   restoreParty,
   FACTORY_DEFAULT_ROLE_CAPS,
-  PUBLIC_MAX_SLOTS,
+  PUBLIC_DEFAULT_SLOTS,
+  PARTY_MAX_SLOTS,
 } = require("../handlers/partyManager");
 const { listBackups, getBackup, removeBackup } = require("../handlers/partyBackupManager");
 const { getRole, getRoles, findRole, MAX_ROLES_PER_PARTY } = require("../handlers/jobManager");
 const { buildPartyEmbed, buildPartyButtons } = require("../handlers/uiBuilders");
-const { getDefaultPartyComp, getTimezone, getDefaultReminders } = require("../handlers/guildConfigManager");
+const { getDefaultPartyComp, getTimezone, getDefaultReminders, getPartyCreateDefaults } = require("../handlers/guildConfigManager");
 const { resolveStart, displayTime, SCHEDULE_ERROR_KEYS } = require("../handlers/shared/timeUtil");
 const { buildReminderPanel } = require("../handlers/party/partyReminders");
+const { splitMessage } = require("../handlers/shared/discordLimits");
 const { t } = require("../i18n");
 
 // Reads the `date` and `hour` options (typed in this server's time zone) into
@@ -140,10 +142,10 @@ async function restoreFromBackup(interaction) {
 async function createStandard(interaction) {
   const activity = interaction.options.getString("activity").trim();
   const time = interaction.options.getString("time");
-  const note = interaction.options.getString("note");
-  const nestType = interaction.options.getString("nest_type");
-
   const guildId = interaction.guildId;
+  const defaults = getPartyCreateDefaults(guildId);
+  const note = interaction.options.getString("note") ?? defaults.note;
+  const nestType = interaction.options.getString("nest_type") ?? defaults.nestType;
   const reply = (key, vars) =>
     interaction.reply({ content: t(guildId, key, vars), flags: MessageFlags.Ephemeral });
 
@@ -199,6 +201,11 @@ async function createStandard(interaction) {
     return reply("party.create.tooManyRoles", { max: String(MAX_ROLES_PER_PARTY), count: String(activeRoles) });
   }
 
+  const totalSlots = Object.values(roleCaps).reduce((sum, cap) => sum + cap, 0);
+  if (totalSlots > PARTY_MAX_SLOTS) {
+    return reply("party.create.tooManySlots", { max: String(PARTY_MAX_SLOTS), count: String(totalSlots) });
+  }
+
   const schedule = await readSchedule(interaction);
   if (!schedule) return;
 
@@ -210,8 +217,9 @@ async function createStandard(interaction) {
 async function createPublic(interaction) {
   const activity = interaction.options.getString("name").trim();
   const time = interaction.options.getString("time");
-  const note = interaction.options.getString("note");
-  const slots = interaction.options.getInteger("slots") ?? PUBLIC_MAX_SLOTS;
+  const defaults = getPartyCreateDefaults(interaction.guildId);
+  const note = interaction.options.getString("note") ?? defaults.note;
+  const slots = interaction.options.getInteger("slots") ?? defaults.publicSlots ?? PUBLIC_DEFAULT_SLOTS;
 
   const schedule = await readSchedule(interaction);
   if (!schedule) return;
@@ -240,8 +248,9 @@ async function createVoice(interaction) {
 
   const activity = (interaction.options.getString("name") ?? voiceChannel.name).trim();
   const time = interaction.options.getString("time");
-  const note = interaction.options.getString("note");
-  const slots = interaction.options.getInteger("slots") ?? PUBLIC_MAX_SLOTS;
+  const defaults = getPartyCreateDefaults(interaction.guildId);
+  const note = interaction.options.getString("note") ?? defaults.note;
+  const slots = interaction.options.getInteger("slots") ?? defaults.voiceSlots ?? PUBLIC_DEFAULT_SLOTS;
 
   // Humans only; the creator goes first so they always get a seat even if
   // the channel has more people than slots.
@@ -264,14 +273,14 @@ async function createVoice(interaction) {
   });
 
   if (skipped.length > 0) {
-    await interaction.followUp({
-      content: t(interaction.guildId, "party.create.voiceOverflow", {
-        count: skipped.length,
-        slots,
-        mentions: skipped.map((id) => `<@${id}>`).join(" "),
-      }),
-      flags: MessageFlags.Ephemeral,
+    const text = t(interaction.guildId, "party.create.voiceOverflow", {
+      count: skipped.length,
+      slots,
+      mentions: skipped.map((id) => `<@${id}>`).join(" "),
     });
+    for (const content of splitMessage(text)) {
+      await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
+    }
   }
 }
 
@@ -330,9 +339,9 @@ module.exports = {
             .addIntegerOption((opt) =>
               opt
                 .setName("slots")
-                .setDescription(`Number of slots (default ${PUBLIC_MAX_SLOTS})`)
+                .setDescription(`Number of slots, 1-${PARTY_MAX_SLOTS} (default: see /config party-create)`)
                 .setMinValue(1)
-                .setMaxValue(PUBLIC_MAX_SLOTS)
+                .setMaxValue(PARTY_MAX_SLOTS)
             )
         )
         .addSubcommand((sub) =>
@@ -355,9 +364,9 @@ module.exports = {
             .addIntegerOption((opt) =>
               opt
                 .setName("slots")
-                .setDescription(`Number of slots (default ${PUBLIC_MAX_SLOTS})`)
+                .setDescription(`Number of slots, 1-${PARTY_MAX_SLOTS} (default: see /config party-create)`)
                 .setMinValue(1)
-                .setMaxValue(PUBLIC_MAX_SLOTS)
+                .setMaxValue(PARTY_MAX_SLOTS)
             )
         )
     )

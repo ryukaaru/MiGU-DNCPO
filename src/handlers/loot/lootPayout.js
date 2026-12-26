@@ -18,6 +18,7 @@ const {
   allItemsSold,
   formatPrice,
 } = require("./lootUiBuilders");
+const { pack, FIELD_LIMIT } = require("../shared/discordLimits");
 const { t } = require("../../i18n");
 
 const NAME_WIDTH = 12;
@@ -47,7 +48,9 @@ async function resolveName(interaction, userId) {
 }
 
 // Lays the table out as aligned monospace text (to go inside a code block).
-function buildTable(rows, guildId) {
+// `compact` (big rosters) leaves out the Share column — it is the same for
+// everyone and already in the summary — and keeps only the STAMP count.
+function buildTable(rows, guildId, compact = false) {
   const header = {
     name: t(guildId, "loot.payout.colName"),
     stamp: t(guildId, "loot.payout.colStamp"),
@@ -58,10 +61,15 @@ function buildTable(rows, guildId) {
   const w = { name: width("name"), stamp: width("stamp"), share: width("share"), total: width("total") };
   const numW = String(rows.length).length;
 
-  const line = (num, r, paid) =>
-    `${num.padStart(numW)}  ${r.name.padEnd(w.name)}  ${r.stamp.padStart(w.stamp)}  ${r.share.padStart(w.share)}  ${r.total.padStart(w.total)}${paid ? `  ${paid}` : ""}`;
+  const countW = compact ? Math.max(1, ...rows.map((r) => r.count.length)) : 0;
+  const line = (num, r, paid) => {
+    const middle = compact
+      ? r.count.padStart(countW)
+      : `${r.stamp.padStart(w.stamp)}  ${r.share.padStart(w.share)}`;
+    return `${num.padStart(numW)}  ${r.name.padEnd(w.name)}  ${middle}  ${r.total.padStart(w.total)}${paid ? `  ${paid}` : ""}`;
+  };
 
-  const lines = [line("#", header, "")];
+  const lines = [line("#", { ...header, count: "🎟" }, "")];
   rows.forEach((r, i) => lines.push(line(String(i + 1), r, r.paid ? "✅" : "")));
   return lines.join("\n");
 }
@@ -83,26 +91,25 @@ async function buildPayoutPayload(interaction, record, recapMessageId) {
         stampCount > 0
           ? t(guildId, "loot.payout.stampCell", { gold: formatPrice(stampGold), count: formatPrice(stampCount) })
           : "0",
+      count: formatPrice(stampCount),
       share: formatPrice(summary.perMember),
       total: formatPrice(total),
       paid: entry.paid,
     };
   });
 
-  const description = [
-    ...buildSummaryLines(summary, guildId),
-    "",
-    t(guildId, "loot.payout.membersHeading"),
-    "```",
-    buildTable(rows, guildId),
-    "```",
-  ].join("\n");
+  const description = [...buildSummaryLines(summary, guildId), "", t(guildId, "loot.payout.membersHeading")].join("\n");
+
+  // The table is cut into code blocks of at most one embed field each.
+  const [first, ...others] = pack(buildTable(rows, guildId, rows.length > 40).split("\n"), FIELD_LIMIT - 8);
+  const block = (text) => `\`\`\`\n${text}\n\`\`\``;
 
   const embed = new EmbedBuilder()
     .setTitle(t(guildId, "loot.payout.title", { activity: record.activity }))
-    .setDescription(description)
+    .setDescription(`${description}\n${block(first)}`)
     .setColor(0x2ecc71)
     .setFooter({ text: t(guildId, "loot.payout.footer") });
+  if (others.length > 0) embed.addFields(...others.map((text) => ({ name: "\u200b", value: block(text) })));
 
   const allPaid = roster.length > 0 && roster.every((entry) => entry.paid);
   // Close/Open Thread is one stacked button: while an auto-close timer is

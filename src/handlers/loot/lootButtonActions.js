@@ -12,6 +12,7 @@ const {
 const { getLoot, deleteLoot } = require("../lootManager");
 const { isLootHolder, allItemsSold } = require("./lootUiBuilders");
 const { loadForManage } = require("./lootEditActions");
+const { menuRows, fetchUsernames, splitMessage, mentionedIds } = require("../shared/discordLimits");
 const { t } = require("../../i18n");
 
 async function handleSoldBtn(interaction, parts) {
@@ -91,27 +92,13 @@ async function handleMarkPaidBtn(interaction, parts) {
     });
   }
 
-  const options = [];
-  for (const { entry, i } of unpaidEntries.slice(0, 25)) {
-    let username = entry.userId;
-    try {
-      const user = await interaction.client.users.fetch(entry.userId);
-      username = user.username;
-    } catch (err) {
-      // If the fetch fails for some reason, fall back to showing the raw ID.
-    }
-    options.push({ label: username.slice(0, 100), value: String(i) });
-  }
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const names = await fetchUsernames(interaction.client, unpaidEntries.map(({ entry }) => entry.userId));
+  const options = unpaidEntries.map(({ entry, i }) => ({ label: names.get(entry.userId).slice(0, 100), value: String(i) }));
 
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId(`party:gajiselect:${recapMessageId}`)
-    .setPlaceholder(t(interaction.guildId, "loot.gaji.placeholder"))
-    .addOptions(options); // already capped at 25 above
-
-  return interaction.reply({
+  return interaction.editReply({
     content: t(interaction.guildId, "loot.gaji.prompt"),
-    components: [new ActionRowBuilder().addComponents(menu)],
-    flags: MessageFlags.Ephemeral,
+    components: menuRows(`party:gajiselect:${recapMessageId}`, options, t(interaction.guildId, "loot.gaji.placeholder")),
   });
 }
 
@@ -139,29 +126,17 @@ async function handleStampBtn(interaction, parts) {
     });
   }
 
-  const options = [];
-  for (let i = 0; i < record.roster.length; i++) {
-    const entry = record.roster[i];
-    let username = entry.userId;
-    try {
-      const user = await interaction.client.users.fetch(entry.userId);
-      username = user.username;
-    } catch (err) {
-      // If the fetch fails for some reason, fall back to showing the raw ID.
-    }
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const names = await fetchUsernames(interaction.client, record.roster.map((entry) => entry.userId));
+  const options = record.roster.map((entry, i) => {
+    const username = names.get(entry.userId);
     const label = entry.stamp != null ? `${username} (🎟️ ${entry.stamp})` : username;
-    options.push({ label: label.slice(0, 100), value: String(i) });
-  }
+    return { label: label.slice(0, 100), value: String(i) };
+  });
 
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId(`party:stampselect:${recapMessageId}`)
-    .setPlaceholder(t(interaction.guildId, "loot.stamp.placeholder"))
-    .addOptions(options.slice(0, 25)); // Discord select menus cap at 25 options
-
-  return interaction.reply({
+  return interaction.editReply({
     content: t(interaction.guildId, "loot.stamp.prompt"),
-    components: [new ActionRowBuilder().addComponents(menu)],
-    flags: MessageFlags.Ephemeral,
+    components: menuRows(`party:stampselect:${recapMessageId}`, options, t(interaction.guildId, "loot.stamp.placeholder")),
   });
 }
 
@@ -268,38 +243,27 @@ async function handleChangeHolderBtn(interaction, parts) {
     });
   }
 
-  const options = [];
-  for (const entry of record.roster) {
-    let username = entry.userId;
-    try {
-      const user = await interaction.client.users.fetch(entry.userId);
-      username = user.username;
-    } catch (err) {
-      // If the fetch fails for some reason, fall back to showing the raw ID.
-    }
-    const label =
-      entry.userId === record.lootHolder
-        ? t(interaction.guildId, "loot.changeHolder.currentTag", { username })
-        : username;
-    options.push({ label: label.slice(0, 100), value: entry.userId });
-  }
-
-  if (options.length === 0) {
+  if (!record.roster || record.roster.length === 0) {
     return interaction.reply({
       content: t(interaction.guildId, "loot.changeHolder.noRoster"),
       flags: MessageFlags.Ephemeral,
     });
   }
 
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId(`party:changeholderselect:${recapMessageId}`)
-    .setPlaceholder(t(interaction.guildId, "loot.changeHolder.placeholder"))
-    .addOptions(options.slice(0, 25)); // Discord select menus cap at 25 options
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const names = await fetchUsernames(interaction.client, record.roster.map((entry) => entry.userId));
+  const options = record.roster.map((entry) => {
+    const username = names.get(entry.userId);
+    const label =
+      entry.userId === record.lootHolder
+        ? t(interaction.guildId, "loot.changeHolder.currentTag", { username })
+        : username;
+    return { label: label.slice(0, 100), value: entry.userId };
+  });
 
-  return interaction.reply({
+  return interaction.editReply({
     content: t(interaction.guildId, "loot.changeHolder.prompt"),
-    components: [new ActionRowBuilder().addComponents(menu)],
-    flags: MessageFlags.Ephemeral,
+    components: menuRows(`party:changeholderselect:${recapMessageId}`, options, t(interaction.guildId, "loot.changeHolder.placeholder")),
   });
 }
 
@@ -307,10 +271,9 @@ async function handleChangeHolderBtn(interaction, parts) {
 async function sendToAllMembers(channel, record, guildId, key) {
   const ids = (record.roster ?? []).map((entry) => entry.userId);
   if (ids.length === 0) return;
-  await channel.send({
-    content: t(guildId, key, { mentions: ids.map((id) => `<@${id}>`).join(" ") }),
-    allowedMentions: { users: ids },
-  });
+  for (const content of splitMessage(t(guildId, key, { mentions: ids.map((id) => `<@${id}>`).join(" ") }))) {
+    await channel.send({ content, allowedMentions: { users: mentionedIds(content) } });
+  }
 }
 
 // Automatic notice once every member has been marked paid.

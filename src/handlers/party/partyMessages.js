@@ -19,7 +19,9 @@ function describeTableDiff(sent, stored) {
   return null;
 }
 
-const firstFieldOf = (message) => message?.embeds?.[0]?.fields?.[0]?.value;
+// The whole roster (a big party spreads it over several fields).
+const rosterOf = (embed) => embed?.fields?.map((field) => field.value).join("\n");
+const storedRosterOf = (message) => rosterOf(message?.embeds?.[0]);
 
 // Refreshes the live party embed/buttons on the original party message.
 // Needed when the update comes from an ephemeral message (the subclass
@@ -39,8 +41,8 @@ async function refreshPartyMessage(client, party, guildId) {
     const filled = Object.values(party.roles).reduce((n, r) => n + r.members.length, 0);
     console.log(`🔄 Party table updated: message ${party.messageId} (${filled} joined, pid ${process.pid})`);
 
-    const sent = embed.toJSON?.()?.fields?.[0]?.value;
-    const diff = describeTableDiff(sent, firstFieldOf(edited));
+    const sent = rosterOf(embed.toJSON?.());
+    const diff = describeTableDiff(sent, storedRosterOf(edited));
     if (diff) {
       console.warn(
         `⚠️ Discord stored a different table than the one sent for message ${party.messageId}\n` +
@@ -62,7 +64,7 @@ function recheck(channel, party, guildId, sent) {
   const timer = setTimeout(async () => {
     try {
       const fresh = await channel.messages.fetch(party.messageId, { force: true });
-      const diff = describeTableDiff(sent, firstFieldOf(fresh));
+      const diff = describeTableDiff(sent, storedRosterOf(fresh));
       if (!diff) {
         console.log(`✅ Message ${party.messageId} shows the right table when checked again.`);
         return;
@@ -70,7 +72,7 @@ function recheck(channel, party, guildId, sent) {
       console.warn(`⚠️ Message ${party.messageId} still differs after ${RECHECK_MS} ms (line ${diff.line}); re-sending once.`);
       const embed = buildPartyEmbed(party, guildId);
       const again = await fresh.edit({ embeds: [embed], components: buildPartyButtons(party, guildId) });
-      const diff2 = describeTableDiff(embed.toJSON?.()?.fields?.[0]?.value, firstFieldOf(again));
+      const diff2 = describeTableDiff(rosterOf(embed.toJSON?.()), storedRosterOf(again));
       console.log(diff2 ? `❌ Still different after re-sending (line ${diff2.line}).` : `✅ Right table after re-sending.`);
     } catch (err) {
       console.error(`Re-check of message ${party.messageId} failed:`, err.message);

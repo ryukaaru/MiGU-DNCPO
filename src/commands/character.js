@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, MessageFlags, EmbedBuilder } = require("discord.js");
 const { addCharacter, removeCharacter, getCharacters, findByClass } = require("../handlers/characterManager");
-const { getAllClassNames } = require("../handlers/jobManager");
+const { getAllClassNames, newestFirst } = require("../handlers/jobManager");
 const { t } = require("../i18n");
 
 // Discord error code for "Unknown Member" (the user isn't in this server).
@@ -71,7 +71,7 @@ module.exports = {
 
   async autocomplete(interaction) {
     const focusedValue = interaction.options.getFocused().toLowerCase();
-    const matches = getAllClassNames(interaction.guildId)
+    const matches = newestFirst(getAllClassNames(interaction.guildId))
       .filter((name) => name.toLowerCase().includes(focusedValue))
       .slice(0, 25); // Discord autocomplete caps at 25 suggestions
 

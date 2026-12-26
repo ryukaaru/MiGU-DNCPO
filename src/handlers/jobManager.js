@@ -138,6 +138,14 @@ function getAllClassNames(guildId) {
   return result;
 }
 
+// Autocomplete shows 25 names at most, so classes added with /job come first
+// (newest on top); otherwise they'd be cut off the end of a long list.
+function newestFirst(names) {
+  const builtIn = new Set(FACTORY_ROLES.flatMap((r) => r.classes.map((c) => c.toLowerCase())));
+  const added = names.filter((n) => !builtIn.has(n.toLowerCase())).reverse();
+  return [...added, ...names.filter((n) => builtIn.has(n.toLowerCase()))];
+}
+
 // ---------------------------------------------------------------------------
 // Validation helpers
 // ---------------------------------------------------------------------------
@@ -283,6 +291,7 @@ module.exports = {
   getSubclasses,
   hasSubclasses,
   getAllClassNames,
+  newestFirst,
   parseNameList,
   isValidEmoji,
   addClass,

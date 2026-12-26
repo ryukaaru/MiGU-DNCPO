@@ -41,10 +41,11 @@ const {
   parsePercent,
 } = require("./lootUiBuilders");
 const { refreshPayoutIfExists } = require("./lootPayout");
+const { menuRows } = require("../shared/discordLimits");
 const { t } = require("../../i18n");
 
-// The roster dropdowns (mark paid, STAMP, remove member) hold 25 entries at most.
-const MAX_ROSTER = 25;
+// 99 slots plus the leader. The roster dropdowns are split into pages of 25.
+const MAX_ROSTER = 100;
 
 // Discord select menus hold at most 25 options, and the SOLD / remove
 // dropdowns list every item, so a recap is capped at 25 items.
@@ -528,17 +529,14 @@ async function handleRosterRemoveBtn(interaction, parts) {
     description: e.paid ? t(interaction.guildId, "loot.roster.paidTag") : undefined,
     value: String(i),
   }));
-  const row = new ActionRowBuilder().addComponents(
-    new StringSelectMenuBuilder()
-      .setCustomId(`party:rosterremoveselect:${recapMessageId}`)
-      .setPlaceholder(t(interaction.guildId, "loot.roster.removePlaceholder"))
-      .setMinValues(1)
-      .setMaxValues(options.length)
-      .addOptions(options)
-  );
   return interaction.reply({
     content: t(interaction.guildId, "loot.roster.removePrompt"),
-    components: [row],
+    components: menuRows(
+      `party:rosterremoveselect:${recapMessageId}`,
+      options,
+      t(interaction.guildId, "loot.roster.removePlaceholder"),
+      { multi: true }
+    ),
     flags: MessageFlags.Ephemeral,
   });
 }

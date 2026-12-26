@@ -16,8 +16,8 @@ no typing required to sign up.
   left blank uses this server's default composition (see `/config` below).
   *(This used to be plain `/party create`.)*
 - `/party create public` — a public party: just a **name** (plus optional
-  time, note and number of slots, default 8). No roles or classes — one
-  **Join** button, slots are numbered 1–8, and the creator is seated
+  time, note and number of slots: 1–99, default 8). No roles or classes — one
+  **Join** button, slots are numbered, and the creator is seated
   automatically.
 - `/party create voice` — like public, but the roster is filled from the
   **voice channel you're currently in** (bots are skipped, you always get
@@ -125,6 +125,9 @@ Every choice is saved immediately, so it can be left half-way or run again.
 
 ### Per-server configuration
 `/config` (admin-only):
+
+- `party-create` — one panel with every `/party create` default: public and voice
+  slots (1–99), standard role composition, nest type, note and reminders
 - `set-loot-channel` / `clear-loot-channel` — choose a specific channel
   (text or forum) where Finish creates its loot thread, instead of wherever
   the party happened to be posted. Add `user:<person>` to give one person their
@@ -281,6 +284,16 @@ Any role left out uses this server's default (or the bot's built-in default if n
 When the run wraps up, the leader (or an admin) clicks **Finish** to log loot and spin up a recap thread automatically.
 
 ## Troubleshooting
+
+**Tables don't update, buttons answer twice, or messages contradict each other:**
+two copies of the bot are probably running with the same token (e.g. after a
+freeze, or an old copy on a phone or another computer). On this computer the
+bot now refuses to start next to another copy and names the process to stop
+(`pgrep -af node` lists them, `kill <pid>` stops one). A copy on a *different*
+device must be stopped there. `/owner status` and the console show the process
+ID of the running copy; every party-table update also prints a line in the
+console (`🔄 Party table updated ...`). If Discord stores a different table than the one sent, the console shows the first differing line and the bot re-sends it once.
+
 
 - **Seeing duplicate slash commands?** This usually means commands got registered both globally and to a specific `GUILD_ID` server at different points. Clear the guild-specific ones and redeploy with `GUILD_ID` blank in `.env` for global-only commands.
 - **"Missing Access" or permission errors on Finish/Kick/thread creation?** Double-check the bot's role has the right permissions in that specific channel — Discord channel-level overrides can restrict a bot even if it has the permission server-wide.

@@ -85,7 +85,7 @@ function targetGuilds(client, { scope, serverId }) {
 }
 
 function formatAnnouncement(text) {
-  return `📢 **Bot announcement / Pengumuman bot**\n\n${text}`;
+  return `📢 **Bot announcement**\n\n${text}`;
 }
 
 function pruneDrafts() {

@@ -30,6 +30,8 @@ const { handlePingModalSubmit, handleEditModalSubmit } = require("./party/partyM
 const { handleSetup } = require("./setupWizard");
 const { handleAnnounce } = require("./announce");
 const { handleCompInteraction } = require("./compPanel");
+const { handlePartyCreateButton, handlePartyCreateModal } = require("./partyCreateConfig");
+const { handleRemoveClassSelect } = require("../commands/job");
 const {
   handleRemindBtn,
   handleRemindSelect,
@@ -124,6 +126,7 @@ const REMINDER_BUTTON_ACTIONS = {
   setup: handleSetup,
   cfgcomp: handleCompInteraction,
   announce: handleAnnounce,
+  cfgcreate: handlePartyCreateButton,
 };
 
 async function handleButton(interaction) {
@@ -202,6 +205,7 @@ const PARTY_SELECT_ACTIONS = {
   remindsel: handleRemindSelect,
   setup: handleSetup,
   cfgcomp: handleCompInteraction,
+  jobrm: handleRemoveClassSelect,
 };
 
 const LOOT_SELECT_ACTIONS = {
@@ -234,6 +238,7 @@ const PARTY_MODAL_ACTIONS = {
   pingmodal: handlePingModalSubmit,
   editmodal: handleEditModalSubmit,
   remindmodal: handleRemindModal,
+  cfgcreatemodal: handlePartyCreateModal,
 };
 
 const LOOT_MODAL_ACTIONS = {

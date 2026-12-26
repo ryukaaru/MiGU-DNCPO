@@ -9,6 +9,7 @@ const CONFIG_PATH = path.join(__dirname, "..", "..", "data", "guildConfig.json")
 //   lootChannelId      default channel/forum for loot (salary) threads
 //   lootChannels       { <loot holder user id>: <channel id> } — a loot holder's own channel
 //   defaultPartyComp   { roleKey: slots }
+//   partyCreate        { publicSlots, voiceSlots, nestType, note } — /config party-create
 //   locale             "en" | "id"
 //   timezone           IANA zone used to read party dates/hours (default Asia/Jakarta)
 //   defaultReminders   [minutes before start] for new parties
@@ -76,6 +77,28 @@ function clearDefaultPartyComp(guildId) {
 // built-in FACTORY_DEFAULT_ROLE_CAPS from partyManager.js).
 function getDefaultPartyComp(guildId) {
   return configs.get(guildId)?.defaultPartyComp ?? null;
+}
+
+// --- /party create defaults ---------------------------------------------------
+
+function getPartyCreateDefaults(guildId) {
+  const saved = configs.get(guildId)?.partyCreate ?? {};
+  return {
+    publicSlots: saved.publicSlots ?? null,
+    voiceSlots: saved.voiceSlots ?? null,
+    nestType: saved.nestType ?? null,
+    note: saved.note ?? null,
+  };
+}
+
+// null / empty values are not stored (= use the built-in behaviour).
+function setPartyCreateDefaults(guildId, values) {
+  const config = configs.get(guildId) || {};
+  const clean = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null && v !== ""));
+  if (Object.keys(clean).length > 0) config.partyCreate = clean;
+  else delete config.partyCreate;
+  configs.set(guildId, config);
+  saveToDisk();
 }
 
 const SUPPORTED_LOCALES = ["en", "id"];
@@ -205,6 +228,8 @@ function setSetupDone(guildId, done = true) {
 }
 
 module.exports = {
+  getPartyCreateDefaults,
+  setPartyCreateDefaults,
   setLootChannel,
   clearLootChannel,
   getLootChannel,

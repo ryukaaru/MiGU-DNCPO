@@ -3,6 +3,7 @@ const { getLoot, markSold, markStamp } = require("../lootManager");
 const { buildLootRecapEmbed, buildLootButtons, isLootHolder } = require("./lootUiBuilders");
 const { refreshPayoutIfExists } = require("./lootPayout");
 const { loadForManage } = require("./lootEditActions");
+const { splitMessage, mentionedIds } = require("../shared/discordLimits");
 const { t } = require("../../i18n");
 
 async function handleSoldPrice(interaction, parts) {
@@ -114,15 +115,18 @@ async function handlePayoutPingModal(interaction, parts) {
   }
 
   const message = interaction.fields.getTextInputValue("message").trim();
-  return interaction.reply({
-    content: t(interaction.guildId, "loot.ping.broadcast", {
+  const chunks = splitMessage(
+    t(interaction.guildId, "loot.ping.broadcast", {
       username: interaction.user.username,
       activity: record.activity,
       message,
       mentions: ids.map((id) => `<@${id}>`).join(" "),
-    }),
-    allowedMentions: { users: ids },
-  });
+    })
+  );
+  for (const [i, content] of chunks.entries()) {
+    const payload = { content, allowedMentions: { users: mentionedIds(content) } };
+    await (i === 0 ? interaction.reply(payload) : interaction.followUp(payload));
+  }
 }
 
 module.exports = { handleSoldPrice, handleStampModal, handlePayoutPingModal };

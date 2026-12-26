@@ -2,6 +2,7 @@ const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("
 const { isFull, getAllMemberIds } = require("./partyManager");
 const { getRoleCode, getRoleEmoji } = require("./jobManager");
 const { displayTime, formatOffsets } = require("./shared/timeUtil");
+const { rosterFields } = require("./shared/discordLimits");
 const { t } = require("../i18n");
 
 // Builds a roster-line code like "Tank", "FLX2" — the role's short code, with
@@ -66,11 +67,8 @@ function buildPartyEmbed(party, guildId) {
   }
   const maxCodeLength = Math.max(...rosterEntries.map((e) => e.code.length));
   const rosterLines = rosterEntries.map((e) => `\`${e.code.padEnd(maxCodeLength)}\` : ${e.value}`);
-  embed.addFields({
-    name: "\u200b",
-    value: rosterLines.join("\n"),
-    inline: false,
-  });
+  // Big parties need several fields (1024 characters each).
+  embed.addFields(...rosterFields(rosterLines));
 
   return embed;
 }
